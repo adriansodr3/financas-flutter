@@ -44,6 +44,19 @@ SELECT
   AS released;
 """
 
+PAYMENTS_FILE = "20261204000500_expense_payments.sql"
+PAYMENTS_VERIFY_SQL = """
+SELECT
+  EXISTS (SELECT FROM pg_attribute
+    WHERE attrelid = 'public.transactions'::regclass AND attname = 'is_paid'
+    AND atttypid = 'boolean'::regtype AND NOT attisdropped)
+  AND EXISTS (SELECT FROM pg_trigger
+    WHERE tgrelid = 'public.transactions'::regclass
+    AND tgname = 'finops_default_expense_payment' AND tgenabled = 'O')
+  AND to_regprocedure('public.finops_set_expense_paid(uuid,boolean)') IS NOT NULL
+  AS released;
+"""
+
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -78,10 +91,10 @@ def row_matches(sql, keys):
     data = query(sql, read_only=True)
     return isinstance(data, list) and len(data) == 1 and all(data[0].get(key) is True for key in keys)
 
-def migration_sql():
+def migration_sql(files=FILES):
     root = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
     chunks = []
-    for name in FILES:
+    for name in files:
         source = (root / name).read_text()
         # One outer transaction; strip only standalone, unindented wrappers.
         source = re.sub(r"^(?:BEGIN|COMMIT);[ \t]*$", "", source, flags=re.MULTILINE)
@@ -90,7 +103,7 @@ def migration_sql():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("check", "apply"))
+    parser.add_argument("mode", choices=("check", "apply", "apply-payments", "check-payments"))
     args = parser.parse_args()
     if not row_matches(SCHEMA_SQL, ("expected_schema",)):
         raise SystemExit("O projeto não tem o esquema esperado. Migração não iniciada.")
@@ -102,6 +115,14 @@ def main():
         if not row_matches(VERIFY_SQL, ("released",)):
             raise SystemExit("A resposta não confirmou todos os recursos da migração.")
         print("Migrações aplicadas e funções SQL confirmadas.", flush=True)
+    if args.mode == "apply-payments":
+        if not row_matches(VERIFY_SQL, ("released",)):
+            raise SystemExit("A atualização anterior não está disponível. Migração não iniciada.")
+        query(migration_sql((PAYMENTS_FILE,)), read_only=False)
+    if args.mode in ("apply-payments", "check-payments"):
+        if not row_matches(PAYMENTS_VERIFY_SQL, ("released",)):
+            raise SystemExit("O esquema de pagamentos não foi confirmado.")
+        print("Esquema e função de pagamentos confirmados.", flush=True)
 
 if __name__ == "__main__":
     main()

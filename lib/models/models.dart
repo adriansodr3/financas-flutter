@@ -59,6 +59,7 @@ class Transaction {
   final String? description;
   final String date;
   final bool isFixed;
+  final bool? isPaid; // null: lançamento anterior ao controle de pagamentos
   final String? fixedExpenseId;
   final String? installmentId;
   final int? installmentNumber;
@@ -75,6 +76,7 @@ class Transaction {
     this.description,
     required this.date,
     this.isFixed = false,
+    this.isPaid,
     this.fixedExpenseId,
     this.installmentId,
     this.installmentNumber,
@@ -91,6 +93,7 @@ class Transaction {
         description: m['description'] as String?,
         date: m['date'] as String,
         isFixed: m['is_fixed'] as bool? ?? false,
+        isPaid: m['is_paid'] as bool?,
         fixedExpenseId: m['fixed_expense_id'] as String?,
         installmentId: m['installment_id'] as String?,
         installmentNumber: m['installment_number'] as int?,
@@ -101,6 +104,10 @@ class Transaction {
             ? (m['categories'] as Map)['icon'] as String?
             : null,
       );
+
+  bool get isExpense => type == 'expense';
+  String? get paymentLabel =>
+      !isExpense ? null : isPaid == true ? 'Pago' : isPaid == false ? 'A pagar' : 'Sem status';
 
   String get badge {
     if (isFixed) return ' 📌';

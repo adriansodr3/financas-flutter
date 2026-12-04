@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../models/models.dart';
+import '../models/expense_payment_totals.dart';
 import '../services/db.dart';
 import '../theme.dart';
 import '../utils/amount_input.dart';
@@ -63,6 +64,7 @@ class TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _onTap(Transaction tx) async {
     final ok = await showModalBottomSheet<bool>(
         context: context, isScrollControlled: true,
+        isDismissible: false, enableDrag: false,
         builder: (_) => TxActionSheet(tx: tx, year: _year, month: _month));
     if (ok == true) _load();
   }
@@ -75,6 +77,11 @@ class TransactionsScreenState extends State<TransactionsScreen> {
         leading: const Icon(Icons.warning_amber_rounded), title: Text(_loadWarning!),
         trailing: TextButton(onPressed: _load, child: const Text('Tentar novamente')),
       ),
+      if (!_loading && (_loadWarning == null || _txs.isNotEmpty))
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: ExpensePaymentSummary(totals: ExpensePaymentTotals.fromTransactions(_txs)),
+        ),
       Expanded(
         child: _loading
           ? const Center(child: CircularProgressIndicator(color: kPurple))
@@ -151,6 +158,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
         'A data ou quantidade não pode alterar parcelas passadas ou adiantadas',
         'A nova agenda não pode criar parcelas no passado',
         'A extensão do parcelamento não pode criar parcelas no passado',
+        'A data ou quantidade não pode alterar parcelas pagas',
         'O valor pendente mudou; atualize e confirme novamente',
       ]) {
         if (error.message == message) return '$message.';
@@ -173,7 +181,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
       }
       final ok = await confirmSheet(
         context, title: 'Quitar "${inst.description}"',
-        body: 'Lançar ${fmtCurrency(pending)} hoje pelas parcelas de hoje em diante? As anteriores permanecem no histórico.',
+        body: 'Lançar ${fmtCurrency(pending)} hoje pelas parcelas em aberto de hoje em diante? As anteriores ou já pagas ficam no histórico.',
         confirmLabel: 'Quitar', confirmColor: kGreen,
       );
       if (ok != true || !mounted) return;
@@ -194,7 +202,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
     try {
       final ok = await confirmSheet(context,
         title: 'Cancelar "${inst.description}"',
-        body: 'Remove apenas as parcelas de hoje em diante. As anteriores permanecem no histórico.',
+        body: 'Remove apenas as parcelas em aberto de hoje em diante. As anteriores ou já pagas ficam no histórico.',
         confirmLabel: 'Cancelar pendentes');
       if (ok != true || !mounted) return;
       await DB.cancelInstallment(inst.id);
@@ -455,7 +463,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                           else if (paid != null && pending != null)
                             Row(children: [
                               Expanded(child: _miniCard('Anteriores', paid, kGreen)),
-                              Expanded(child: _miniCard('Hoje e futuras', pending, kOrange)),
+                              Expanded(child: _miniCard('Em aberto a partir de hoje', pending, kOrange)),
                             ])
                           else
                             const LinearProgressIndicator(),

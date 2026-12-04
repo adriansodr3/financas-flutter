@@ -81,16 +81,26 @@ class DB {
     final endY = month == 12 ? year + 1 : year;
     final end = '${endY.toString().padLeft(4,'0')}-${endM.toString().padLeft(2,'0')}-01';
 
-    final data = await _sb
-        .from('transactions')
-        .select('*, categories(name, icon, color)')
-        .eq('user_id', uid)
-        .gte('date', start)
-        .lt('date', end)
-        .order('date', ascending: false)
-        .order('created_at', ascending: false);
+    final transactions = <Transaction>[];
+    const pageSize = 500;
+    for (var offset = 0; ; offset += pageSize) {
+      final data = await _sb
+          .from('transactions')
+          .select('*, categories(name, icon, color)')
+          .eq('user_id', uid)
+          .gte('date', start)
+          .lt('date', end)
+          .order('date', ascending: false)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + pageSize - 1) as List;
+      transactions.addAll(data.map((m) => Transaction.fromMap(m)));
+      if (data.length < pageSize) return transactions;
+    }
+  }
 
-    return (data as List).map((m) => Transaction.fromMap(m)).toList();
+  static Future<void> setTransactionPaid(String id, bool paid) async {
+    await _sb.rpc('finops_set_expense_paid', params: {'p_id': id, 'p_paid': paid});
   }
 
   static Future<double> getBalanceBefore(int year, int month) async {
@@ -359,7 +369,7 @@ class DB {
       final d = DateTime.parse(p.date);
       if (d.isBefore(cutoff)) {
         paid += p.amount;
-      } else {
+      } else if (p.isPaid != true) {
         pending += p.amount;
       }
     }

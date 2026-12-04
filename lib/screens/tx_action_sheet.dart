@@ -6,13 +6,41 @@ import '../theme.dart';
 import '../widgets/widgets.dart';
 import 'tx_form_sheet.dart';
 
-class TxActionSheet extends StatelessWidget {
+class TxActionSheet extends StatefulWidget {
   final Transaction tx;
   final int year, month;
-  const TxActionSheet({super.key, required this.tx, required this.year, required this.month});
+  final Future<void> Function(String id, bool paid) savePayment;
+  const TxActionSheet({
+    super.key, required this.tx, required this.year, required this.month,
+    this.savePayment = DB.setTransactionPaid,
+  });
+
+  @override
+  State<TxActionSheet> createState() => _TxActionSheetState();
+}
+
+class _TxActionSheetState extends State<TxActionSheet> {
+  bool _savingPayment = false;
+  String? _paymentError;
+
+  Future<void> _setPaid(bool paid) async {
+    if (_savingPayment) return;
+    setState(() { _savingPayment = true; _paymentError = null; });
+    try {
+      await widget.savePayment(widget.tx.id, paid);
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) setState(() {
+        _savingPayment = false;
+        _paymentError = 'Não foi possível salvar. Tente novamente.';
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final tx = widget.tx;
+    final year = widget.year, month = widget.month;
     final isInc   = tx.type == 'income';
     final isFixed = tx.isFixed;
     final isInst  = tx.installmentId != null;
@@ -21,7 +49,9 @@ class TxActionSheet extends StatelessWidget {
     final txDate  = DateTime.tryParse(tx.date);
     final isFuture = txDate != null && txDate.isAfter(DateTime(now.year, now.month, now.day));
 
-    return Padding(
+    return PopScope(
+      canPop: !_savingPayment,
+      child: SafeArea(child: SingleChildScrollView(child: Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -47,9 +77,27 @@ class TxActionSheet extends StatelessWidget {
         ],
         const SizedBox(height: 20),
 
+        if (tx.isExpense) ...[
+          SizedBox(width: double.infinity, child: ElevatedButton.icon(
+            onPressed: _savingPayment ? null : () => _setPaid(tx.isPaid != true),
+            icon: Icon(tx.isPaid == true ? Icons.undo : Icons.check_circle_outline),
+            label: Text(tx.isPaid == true ? 'Marcar como a pagar' : 'Marcar como pago'),
+            style: ElevatedButton.styleFrom(backgroundColor: kGreen),
+          )),
+          if (tx.isPaid == null)
+            SizedBox(width: double.infinity, child: OutlinedButton(
+              onPressed: _savingPayment ? null : () => _setPaid(false),
+              child: const Text('Marcar como a pagar'),
+            )),
+          if (_savingPayment) const LinearProgressIndicator(),
+          if (_paymentError != null)
+            Text(_paymentError!, style: const TextStyle(color: kRed), semanticsLabel: _paymentError),
+          const SizedBox(height: 8),
+        ],
+
         // Botão Editar
         if (!isInst) SizedBox(width: double.infinity, child: OutlinedButton.icon(
-          onPressed: () async {
+          onPressed: _savingPayment ? null : () async {
             final ok = await showModalBottomSheet<bool>(
               context: context,
               isScrollControlled: true,
@@ -66,7 +114,7 @@ class TxActionSheet extends StatelessWidget {
         // Botão Adiantar para mês atual
         if (isFuture) ...[
           SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: () async {
+            onPressed: _savingPayment ? null : () async {
               final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
               final ok = await confirmSheet(context,
                 title: 'Adiantar lançamento',
@@ -98,7 +146,7 @@ class TxActionSheet extends StatelessWidget {
 
         // Botão Excluir
         SizedBox(width: double.infinity, child: ElevatedButton.icon(
-          onPressed: () async {
+          onPressed: _savingPayment ? null : () async {
             final label = isFixed ? 'Excluir lancamento fixo de ${month.toString().padLeft(2,"0")}/$year?'
                 : isInst ? 'Excluir esta parcela?' : 'Excluir este lancamento?';
             final ok = await confirmSheet(context, title: 'Excluir', body: label, confirmLabel: 'Excluir');
@@ -123,9 +171,9 @@ class TxActionSheet extends StatelessWidget {
         )),
         const SizedBox(height: 8),
         SizedBox(width: double.infinity, child: TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _savingPayment ? null : () => Navigator.pop(context),
           child: const Text('Cancelar', style: TextStyle(color: kMuted)))),
       ]),
-    );
+    ))));
   }
 }
