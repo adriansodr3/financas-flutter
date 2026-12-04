@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - web-and-android
+          - web-check
           - supabase-check
           - supabase-deploy
           - supabase-payments
@@ -141,7 +142,7 @@ jobs:
           retention-days: 30
 
   build-web:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target == 'web-and-android' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target == 'web-and-android' || inputs.release_target == 'web-check' }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -325,6 +326,7 @@ jobs:
           PYEOF
 
       - name: Deploy para GitHub Pages
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target != 'web-check' }}
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
