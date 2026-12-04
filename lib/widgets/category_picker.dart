@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/db.dart';
@@ -152,49 +153,57 @@ class _CategoryPickerState extends State<CategorySelector> {
       const SizedBox(height: 6),
       SizedBox(
         height: 40,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          children: [
-            // Botão criar nova categoria
-            GestureDetector(
-              onTap: _createNew,
-              child: Container(
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: kPurple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: kPurple.withOpacity(0.5), style: BorderStyle.solid),
-                ),
-                child: const Row(children: [
-                  Icon(Icons.add, size: 14, color: kPurple),
-                  SizedBox(width: 4),
-                  Text('Nova', style: TextStyle(fontSize: 12, color: kPurple)),
-                ]),
-              ),
-            ),
-            // Categorias existentes
-            ..._cats.map((c) {
-              final sel = _sel?.id == c.id;
-              return GestureDetector(
-                onTap: () => setState(() { _sel = c; widget.onChanged(c); }),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              ...ScrollConfiguration.of(context).dragDevices,
+              PointerDeviceKind.mouse,
+            },
+          ),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              // Botão criar nova categoria
+              GestureDetector(
+                onTap: _createNew,
+                child: Container(
                   margin: const EdgeInsets.only(right: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: sel ? color.withOpacity(0.15) : kCard,
+                    color: kPurple.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: sel ? color : kBorder, width: sel ? 1.5 : 1),
+                    border: Border.all(color: kPurple.withOpacity(0.5), style: BorderStyle.solid),
                   ),
-                  child: Text(c.name,
-                      style: TextStyle(fontSize: 12,
-                          color: sel ? color : kMuted,
-                          fontWeight: sel ? FontWeight.w600 : FontWeight.normal)),
+                  child: const Row(children: [
+                    Icon(Icons.add, size: 14, color: kPurple),
+                    SizedBox(width: 4),
+                    Text('Nova', style: TextStyle(fontSize: 12, color: kPurple)),
+                  ]),
                 ),
-              );
-            }),
-          ],
+              ),
+              // Categorias existentes
+              ..._cats.map((c) {
+                final sel = _sel?.id == c.id;
+                return GestureDetector(
+                  onTap: () => setState(() { _sel = c; widget.onChanged(c); }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: sel ? color.withOpacity(0.15) : kCard,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: sel ? color : kBorder, width: sel ? 1.5 : 1),
+                    ),
+                    child: Text(c.name,
+                        style: TextStyle(fontSize: 12,
+                            color: sel ? color : kMuted,
+                            fontWeight: sel ? FontWeight.w600 : FontWeight.normal)),
+                  ),
+                );
+              }),
+            ],
+          ),
         ),
       ),
     ]);
