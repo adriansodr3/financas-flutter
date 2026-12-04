@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../models/models.dart';
+import '../models/expense_payment_totals.dart';
 
 // ── Summary Card ──────────────────────────────────────────
 
@@ -44,6 +45,31 @@ class SummaryCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class ExpensePaymentSummary extends StatelessWidget {
+  final ExpensePaymentTotals totals;
+  const ExpensePaymentSummary({super.key, required this.totals});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(children: [
+        Expanded(child: SummaryCard(label: 'PAGO NO MÊS', value: totals.paid, color: kGreen)),
+        const SizedBox(width: 8),
+        Expanded(child: SummaryCard(label: 'A PAGAR NO MÊS', value: totals.pending, color: kOrange)),
+      ]),
+      if (totals.unclassifiedCount > 0)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Text(
+            '${fmtCurrency(totals.unclassified)} em despesas antigas sem status. Toque em uma para classificar.',
+            style: const TextStyle(fontSize: 12, color: kMuted),
+          ),
+        ),
+    ],
+  );
 }
 
 // ── Transaction Tile ──────────────────────────────────────
@@ -90,6 +116,13 @@ class TxTile extends StatelessWidget {
                       '${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}',
                       style: const TextStyle(fontSize: 11, color: kMuted),
                     ),
+                    if (tx.paymentLabel != null) ...[
+                      const SizedBox(height: 2),
+                      Text(tx.paymentLabel!, style: TextStyle(
+                        fontSize: 11,
+                        color: tx.isPaid == true ? kGreen : tx.isPaid == false ? kOrange : kMuted,
+                      )),
+                    ],
                   ],
                 ),
               ),

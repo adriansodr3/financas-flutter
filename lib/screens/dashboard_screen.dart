@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../models/models.dart';
+import '../models/expense_payment_totals.dart';
 import '../services/db.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
@@ -354,6 +355,8 @@ class DashboardScreenState extends State<DashboardScreen> {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       builder: (_) => TxActionSheet(tx: tx, year: _year, month: _month),
     );
     if (ok == true) _load();
@@ -417,6 +420,8 @@ class DashboardScreenState extends State<DashboardScreen> {
                             Expanded(child: SummaryCard(
                                 label: 'DESPESAS FUTURAS', value: _futureExpenses, color: kOrange)),
                           ]),
+                          const SizedBox(height: 8),
+                          ExpensePaymentSummary(totals: ExpensePaymentTotals.fromTransactions(_txs)),
                           const SizedBox(height: 16),
                           Row(children: [
                             Expanded(
