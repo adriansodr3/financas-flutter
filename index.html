@@ -65,13 +65,20 @@
       });
     });
   };
+  window.getPushSubscriptionEndpoint = function(onDone) {
+    if (!navigator.serviceWorker) return onDone(null);
+    navigator.serviceWorker.ready.then(function(reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function(sub) { onDone(sub ? sub.endpoint : null); })
+      .catch(function() { onDone(null); });
+  };
   window.unsubscribeFromPush = function(onDone) {
     if (!navigator.serviceWorker) return onDone(null);
     navigator.serviceWorker.ready.then(function(reg) {
       reg.pushManager.getSubscription().then(function(sub) {
         if (!sub) return onDone(null);
         var ep = sub.endpoint;
-        sub.unsubscribe().then(function() { onDone(ep); }).catch(function() { onDone(null); });
+        sub.unsubscribe().then(function(ok) { onDone(ok ? ep : null); }).catch(function() { onDone(null); });
       });
     });
   };
