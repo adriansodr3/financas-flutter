@@ -146,7 +146,18 @@ class FixedScreenState extends State<FixedScreen> {
 
   Future<void> _addFixed() async {
     String selType = 'expense';
+    int categoryRevision = 0;
     Category? selCat;
+
+    void setType(StateSetter setSt, String type) {
+      if (type == selType) return;
+      setSt(() {
+        selType = type;
+        selCat = null;
+        categoryRevision++;
+      });
+    }
+
     final descCtrl    = TextEditingController();
     final amtCtrl     = TextEditingController();
     final dueDayCtrl  = TextEditingController();
@@ -154,7 +165,9 @@ class FixedScreenState extends State<FixedScreen> {
 
     await showModalBottomSheet(
       context: context, isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) => Padding(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) {
+        final pickerRevision = categoryRevision;
+        return Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
         child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(24,20,24,40), child: Column(
           mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -163,13 +176,13 @@ class FixedScreenState extends State<FixedScreen> {
           // Tipo
           Row(children: [
             Expanded(child: GestureDetector(
-              onTap: () async { final c = await DB.getCategories(type:'expense'); setSt((){selType='expense'; selCat=null;}); },
+              onTap: () => setType(setSt, 'expense'),
               child: AnimatedContainer(duration: const Duration(milliseconds: 150), padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(color: selType=='expense'?kRed.withOpacity(0.15):kCard, borderRadius: BorderRadius.circular(10), border: Border.all(color: selType=='expense'?kRed:kBorder)),
                 child: Text('Despesa', textAlign: TextAlign.center, style: TextStyle(color: selType=='expense'?kRed:kMuted, fontWeight: FontWeight.w600))))),
             const SizedBox(width: 8),
             Expanded(child: GestureDetector(
-              onTap: () async { setSt((){selType='income'; selCat=null;}); },
+              onTap: () => setType(setSt, 'income'),
               child: AnimatedContainer(duration: const Duration(milliseconds: 150), padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(color: selType=='income'?kGreen.withOpacity(0.15):kCard, borderRadius: BorderRadius.circular(10), border: Border.all(color: selType=='income'?kGreen:kBorder)),
                 child: Text('Entrada', textAlign: TextAlign.center, style: TextStyle(color: selType=='income'?kGreen:kMuted, fontWeight: FontWeight.w600))))),
@@ -211,7 +224,13 @@ class FixedScreenState extends State<FixedScreen> {
               ])),
           ),
           const SizedBox(height: 16),
-          CategorySelector(type: selType, onChanged: (c) => selCat = c),
+          CategorySelector(
+            key: ValueKey(pickerRevision),
+            type: selType,
+            onChanged: (category) {
+              if (pickerRevision == categoryRevision) selCat = category;
+            },
+          ),
           const SizedBox(height: 20),
           SizedBox(width: double.infinity, child: ElevatedButton(
             onPressed: () async {
@@ -221,7 +240,7 @@ class FixedScreenState extends State<FixedScreen> {
               await DB.createFixed(
                 type: selType, amount: amt,
                 description: descCtrl.text.trim(),
-                categoryId: selCat?.id,
+                categoryId: selCat?.type == selType ? selCat?.id : null,
                 validFrom: dateStr,
                 dueDay: (dd != null && dd >= 1 && dd <= 31) ? dd : null,
               );
@@ -229,7 +248,9 @@ class FixedScreenState extends State<FixedScreen> {
             },
             child: const Text('Salvar'),
           )),
-        ])))));
+        ])));
+      }),
+    );
   }
 
   @override
