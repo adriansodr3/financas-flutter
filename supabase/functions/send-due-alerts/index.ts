@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { upcomingDueAlert, type DueAlert } from './due_schedule.ts'
 
 const supabaseUrl  = Deno.env.get('SUPABASE_URL')!
 const supabaseKey  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -123,85 +124,90 @@ async function sendPush(sub: { endpoint: string; p256dh: string; auth: string },
   return res.status
 }
 
-// ── BRL formatter ─────────────────────────────────────────────────────────────
-
-function brl(amount: number): string {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount)
-}
-
 // ── Main handler ──────────────────────────────────────────────────────────────
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  const cronSecret = Deno.env.get('SEND_DUE_ALERTS_SECRET');
+  const authorized = (supabaseKey && req.headers.get('authorization') === `Bearer ${supabaseKey}`) ||
+    (cronSecret && req.headers.get('x-cron-secret') === cronSecret);
+  if (req.method !== 'POST' || !authorized) {
+    return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  }
+
   const supabase = createClient(supabaseUrl, supabaseKey)
 
   const today = new Date()
-  const todayDay = today.getDate()
-  const ALERT_DAYS = [0, 1, 3, 7]
 
-  // Busca todas as despesas fixas ativas com due_day
   const { data: expenses, error: expErr } = await supabase
     .from('fixed_expenses')
-    .select('user_id, description, due_day, amount')
+    .select('id, user_id, due_day, valid_from')
     .eq('active', true)
     .not('due_day', 'is', null)
     .eq('type', 'expense')
 
-  if (expErr || !expenses?.length) {
-    return new Response(JSON.stringify({ ok: true, sent: 0 }), { status: 200 })
+  if (expErr) {
+    console.error('Could not load due dates', expErr.code)
+    return Response.json({ ok: false, error: 'due_dates_unavailable' }, { status: 500 })
   }
 
-  // Agrupa alertas por usuário
-  const byUser: Record<string, Array<{ description: string; dueDay: number; amount: number; daysUntil: number }>> = {}
-  for (const exp of expenses) {
-    const daysUntil = (exp.due_day as number) - todayDay
-    if (!ALERT_DAYS.includes(daysUntil)) continue
-    if (!byUser[exp.user_id]) byUser[exp.user_id] = []
-    byUser[exp.user_id].push({ description: exp.description, dueDay: exp.due_day, amount: exp.amount, daysUntil })
+  const byUser: Record<string, DueAlert[]> = {}
+  for (const exp of expenses ?? []) {
+    const alert = upcomingDueAlert(exp, today)
+    if (alert) (byUser[exp.user_id] ??= []).push(alert)
   }
 
   const userIds = Object.keys(byUser)
   if (!userIds.length) return new Response(JSON.stringify({ ok: true, sent: 0 }), { status: 200 })
 
   // Busca subscriptions dos usuários com alertas
-  const { data: subs } = await supabase
+  const { data: subs, error: subErr } = await supabase
     .from('push_subscriptions')
     .select('user_id, endpoint, p256dh, auth')
     .in('user_id', userIds)
 
-  if (!subs?.length) return new Response(JSON.stringify({ ok: true, sent: 0 }), { status: 200 })
+  if (subErr) {
+    console.error('Could not load push subscriptions', subErr.code)
+    return Response.json({ ok: false, error: 'subscriptions_unavailable' }, { status: 500 })
+  }
+  if (!subs?.length) return Response.json({ ok: true, sent: 0 })
 
   let sent = 0
-  const expired: string[] = []
+  let failed = 0
+  const expired = new Set<string>()
 
   for (const sub of subs) {
-    const alerts = byUser[sub.user_id] ?? []
-    for (const alert of alerts) {
+    for (const alert of byUser[sub.user_id] ?? []) {
       const daysText =
-        alert.daysUntil === 0 ? 'Vence hoje!' :
-        alert.daysUntil === 1 ? 'Vence amanhã' :
-        `Vence em ${alert.daysUntil} dias`
+        alert.daysUntil === 0 ? 'vence hoje' :
+        alert.daysUntil === 1 ? 'vence amanhã' :
+        `vence em ${alert.daysUntil} dias`
 
+      // A notification can appear on a locked or shared screen. No financial data.
       const payload = JSON.stringify({
-        title: `⚠️ ${alert.description}`,
-        body: `${daysText} • ${brl(alert.amount)}`,
-        tag: `due-${sub.user_id}-${alert.dueDay}`,
+        title: 'Lembrete financeiro',
+        body: `Uma conta fixa ${daysText}. Abra o app para ver os detalhes.`,
+        tag: alert.tag,
       })
 
       try {
         const status = await sendPush(sub, payload)
         if (status === 410 || status === 404) {
-          expired.push(sub.endpoint)
-        } else {
-          sent++
+          expired.add(sub.endpoint)
+          break
         }
-      } catch (_) { /* ignora erros de rede pontuais */ }
+        if (status >= 200 && status < 300) sent++
+        else failed++
+      } catch (_) {
+        failed++
+      }
     }
   }
 
-  // Remove subscriptions expiradas
-  if (expired.length) {
-    await supabase.from('push_subscriptions').delete().in('endpoint', expired)
+  if (expired.size) {
+    const { error } = await supabase
+      .from('push_subscriptions').delete().in('endpoint', [...expired])
+    if (error) console.error('Could not remove expired subscriptions', error.code)
   }
 
-  return new Response(JSON.stringify({ ok: true, sent, expired: expired.length }), { status: 200 })
+  return Response.json({ ok: true, sent, failed, expired: expired.size })
 })

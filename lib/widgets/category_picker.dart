@@ -9,6 +9,8 @@ import '../theme.dart';
 class CategorySelector extends StatefulWidget {
   final String type; // 'income' | 'expense'
   final Category? initial;
+  final String? initialId;
+  final bool autoSelectFirst;
   final ValueChanged<Category?> onChanged;
 
   const CategorySelector({
@@ -16,6 +18,8 @@ class CategorySelector extends StatefulWidget {
     required this.type,
     required this.onChanged,
     this.initial,
+    this.initialId,
+    this.autoSelectFirst = true,
   });
 
   @override
@@ -25,6 +29,9 @@ class CategorySelector extends StatefulWidget {
 class _CategoryPickerState extends State<CategorySelector> {
   List<Category> _cats = [];
   Category? _sel;
+  int _loadRevision = 0;
+  bool _loading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -33,20 +40,54 @@ class _CategoryPickerState extends State<CategorySelector> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant CategorySelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.type == widget.type) return;
+    _cats = [];
+    _sel = widget.initial?.type == widget.type ? widget.initial : null;
+    _loading = true;
+    _loadError = null;
+    _load();
+  }
+
   Future<void> _load() async {
-    final cats = await DB.getCategories(type: widget.type);
-    if (mounted) {
+    final revision = ++_loadRevision;
+    final type = widget.type;
+    try {
+      final cats = await DB.getCategories(type: type);
+      if (!mounted || revision != _loadRevision) return;
+      Category? selected;
+      final selectedId = _sel?.id ?? widget.initialId;
+      for (final category in cats) {
+        if (category.id == selectedId) {
+          selected = category;
+          break;
+        }
+      }
+      if (selected == null && widget.autoSelectFirst && cats.isNotEmpty) {
+        selected = cats.first;
+      }
       setState(() {
         _cats = cats;
-        if (_sel == null && cats.isNotEmpty) {
-          _sel = cats.first;
-          widget.onChanged(_sel);
-        }
+        _sel = selected;
+        _loading = false;
+        _loadError = null;
+      });
+      if (widget.autoSelectFirst) widget.onChanged(selected);
+    } catch (_) {
+      if (!mounted || revision != _loadRevision) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Não foi possível carregar as categorias.';
       });
     }
   }
 
   Future<void> _createNew() async {
+    final type = widget.type;
+    String? errorText;
+    bool saving = false;
     String selIcon = 'more_horiz';
     final nameCtrl = TextEditingController();
     final icons = <String, IconData>{
@@ -91,7 +132,13 @@ class _CategoryPickerState extends State<CategorySelector> {
                 IconButton(icon: const Icon(Icons.close, color: kMuted), onPressed: () => Navigator.pop(ctx)),
               ]),
               const SizedBox(height: 12),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome da categoria')),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Nome da categoria',
+                  errorText: errorText,
+                ),
+              ),
               const SizedBox(height: 12),
               const Text('Icone', style: TextStyle(fontSize: 12, color: kMuted)),
               const SizedBox(height: 8),
@@ -124,18 +171,40 @@ class _CategoryPickerState extends State<CategorySelector> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () async {
-                    if (nameCtrl.text.trim().isEmpty) return;
-                    await DB.createCategory(nameCtrl.text.trim(), widget.type, selIcon);
-                    Navigator.pop(ctx);
+                  onPressed: saving ? null : () async {
+                    final name = nameCtrl.text.trim();
+                    if (name.isEmpty) {
+                      setSt(() => errorText = 'Informe o nome da categoria.');
+                      return;
+                    }
+                    if (_cats.any((c) => c.name.toLowerCase() == name.toLowerCase())) {
+                      setSt(() => errorText = 'Já existe uma categoria com esse nome.');
+                      return;
+                    }
+
+                    setSt(() { saving = true; errorText = null; });
+                    try {
+                      await DB.createCategory(name, type, selIcon);
+                    } catch (_) {
+                      if (ctx.mounted) setSt(() {
+                        errorText = 'Não foi possível criar. Confira se o nome já existe e tente novamente.';
+                        saving = false;
+                      });
+                      return;
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (!mounted || widget.type != type) return;
                     await _load();
-                    // Selecionar a nova categoria
-                    final newCat = _cats.firstWhere(
-                        (c) => c.name == nameCtrl.text.trim(),
-                        orElse: () => _cats.last);
-                    if (mounted) setState(() { _sel = newCat; widget.onChanged(_sel); });
+                    if (!mounted || widget.type != type) return;
+                    for (final category in _cats) {
+                      if (category.name == name) {
+                        setState(() => _sel = category);
+                        widget.onChanged(category);
+                        break;
+                      }
+                    }
                   },
-                  child: const Text('Criar Categoria'),
+                  child: Text(saving ? 'Criando...' : 'Criar Categoria'),
                 ),
               ),
             ]),
@@ -151,6 +220,20 @@ class _CategoryPickerState extends State<CategorySelector> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Categoria', style: TextStyle(fontSize: 12, color: kMuted)),
       const SizedBox(height: 6),
+      if (_loading) const LinearProgressIndicator(),
+      if (_loadError != null)
+        Row(
+          children: [
+            Expanded(child: Text(_loadError!)),
+            TextButton(
+              onPressed: () {
+                setState(() { _loading = true; _loadError = null; });
+                _load();
+              },
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
       SizedBox(
         height: 40,
         child: ScrollConfiguration(

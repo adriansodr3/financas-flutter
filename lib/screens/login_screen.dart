@@ -83,7 +83,49 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _requestPasswordReset() async {
+    final controller = TextEditingController(text: _emailCtrl.text.trim());
+    try {
+      final email = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Recuperar senha'),
+          content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'E-mail da conta'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('Enviar')),
+          ],
+        ),
+      );
+      if (email == null || !mounted) return;
+      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+        setState(() => _error = 'Informe um e-mail válido.');
+        return;
+      }
+      setState(() { _loading = true; _error = null; });
+      try {
+        await Supabase.instance.client.auth.resetPasswordForEmail(email,
+          redirectTo: 'https://adriansodr3.github.io/financas-flutter/');
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Se esse e-mail estiver cadastrado, você receberá o link de recuperação.')));
+      } catch (_) {
+        if (mounted) setState(() => _error = 'Não foi possível solicitar a recuperação. Tente novamente.');
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+    } finally {
+      // O diálogo mantém o campo montado durante a animação de saída.
+      Future<void>.delayed(const Duration(milliseconds: 300), controller.dispose);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_loading) return;
     setState(() { _loading = true; _error = null; });
     final email = _emailCtrl.text.trim();
     final pass  = _passCtrl.text;
@@ -133,9 +175,9 @@ class _LoginScreenState extends State<LoginScreen> {
         msg = 'Email já cadastrado. Faça login.';
       if (msg.contains('Email not confirmed'))
         msg = 'Email não confirmado. Verifique sua caixa de entrada.';
-      setState(() => _error = msg);
+      if (mounted) setState(() => _error = msg);
     } catch (e) {
-      setState(() => _error = 'Erro: ${e.toString().substring(0, 80)}');
+      if (mounted) setState(() => _error = 'Não foi possível concluir. Tente novamente.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -295,6 +337,10 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Text(
                 _isRegister ? 'Já tenho conta' : 'Criar nova conta',
                 style: const TextStyle(color: kPurple)),
+            ),
+            if (!_isRegister) TextButton(
+              onPressed: _loading ? null : _requestPasswordReset,
+              child: const Text('Esqueci minha senha'),
             ),
           ]),
         ),

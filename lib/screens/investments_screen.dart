@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../services/db.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
 import '../models/models.dart';
+import '../utils/amount_input.dart';
 
 const kInvestColor = Color(0xFF0EA5E9);
 
@@ -16,14 +18,47 @@ class InvestmentsScreen extends StatefulWidget {
 class InvestmentsScreenState extends State<InvestmentsScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
+  bool _deleting = false;
+  bool _loadFailed = false;
 
   @override
   void initState() { super.initState(); load(); }
 
   Future<void> load() async {
-    setState(() => _loading = true);
-    final items = await DB.getInvestments();
-    if (mounted) setState(() { _items = items; _loading = false; });
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final items = await DB.getInvestments();
+      if (mounted) setState(() => _items = items);
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _writeError(Object error, String fallback) {
+    if (error is PostgrestException) {
+      switch (error.message) {
+        case 'INVESTMENT_LEGACY_UNLINKED':
+          return 'Esta movimentação antiga não tem vínculo com o extrato. '
+              'A exclusão foi bloqueada para preservar seus lançamentos.';
+        case 'INVESTMENT_LINK_MISMATCH':
+          return 'O lançamento vinculado foi alterado. Nada foi excluído.';
+        case 'INVESTMENT_NOT_FOUND':
+          return 'Esta movimentação não foi encontrada. Atualize a lista.';
+        case 'INVESTMENT_INVALID_INPUT':
+          return 'Revise o valor, a data e o tipo da movimentação.';
+      }
+      if (const {'PGRST202', '42883', '42P01'}.contains(error.code)) {
+        return 'Esta operação estará disponível após a atualização do banco. '
+            'Nenhum lançamento foi alterado.';
+      }
+    }
+    return fallback;
   }
 
   double get _totalAportes    => _items.where((i) => i['type']=='aporte').fold(0.0, (s,i) => s+(i['amount'] as num).toDouble());
@@ -56,20 +91,37 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
   }
 
   Future<void> _delete(Map<String, dynamic> inv) async {
+    if (_deleting) return;
+    final removesStatementRow = inv['type'] != 'rendimento';
     final ok = await confirmSheet(
       context,
-      title: 'Excluir movimentacao',
-      body: '"${inv['name']}"\n${_typeLabel(inv['type'])}  •  ${fmtCurrency((inv['amount'] as num).toDouble())}\n\nO lancamento correspondente no extrato tambem sera removido.',
+      title: 'Excluir movimentação',
+      body: '"${inv['name']}"\n${_typeLabel(inv['type'])}  •  '
+          '${fmtCurrency((inv['amount'] as num).toDouble())}'
+          '${removesStatementRow ? "\n\nO lançamento vinculado também será removido." : ""}',
       confirmLabel: 'Excluir',
     );
-    if (ok == true) {
+    if (ok != true || !mounted || _deleting) return;
+    setState(() => _deleting = true);
+    try {
       await DB.deleteInvestment(inv['id'] as String);
-      load();
+      await load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(_writeError(error,
+              'Não foi possível confirmar a exclusão. Atualize a lista antes de tentar novamente.')),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
   Future<void> _add() async {
     String selType = 'aporte';
+    bool saving = false;
+    String? formError;
     final nameCtrl  = TextEditingController();
     final amtCtrl   = TextEditingController();
     final notesCtrl = TextEditingController();
@@ -135,19 +187,45 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             const SizedBox(height: 12),
             TextField(controller: notesCtrl, decoration: const InputDecoration(labelText: 'Observacoes (opcional)')),
             const SizedBox(height: 20),
+            if (formError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(formError!, style: TextStyle(
+                  color: Theme.of(ctx).colorScheme.error,
+                )),
+              ),
             SizedBox(width: double.infinity, child: ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: kInvestColor),
-              onPressed: () async {
-                final amt = double.tryParse(amtCtrl.text.replaceAll(',','.'));
-                if (amt == null || nameCtrl.text.trim().isEmpty) return;
-                await DB.createInvestment(
-                  name: nameCtrl.text.trim(), amount: amt,
-                  type: selType, date: dateStr,
-                  notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim());
+              onPressed: saving ? null : () async {
+                final name = nameCtrl.text.trim();
+                final amt = parsePositiveAmount(amtCtrl.text);
+                if (name.isEmpty || amt == null) {
+                  setSt(() => formError = name.isEmpty
+                      ? 'Informe o nome da movimentação.'
+                      : 'Informe um valor positivo, como 1.234,56.');
+                  return;
+                }
+                setSt(() {
+                  saving = true;
+                  formError = null;
+                });
+                try {
+                  await DB.createInvestment(
+                    name: name, amount: amt,
+                    type: selType, date: dateStr,
+                    notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim());
+                } catch (error) {
+                  if (ctx.mounted) setSt(() {
+                    saving = false;
+                    formError = _writeError(error,
+                        'Não foi possível confirmar o registro. Confira a lista antes de tentar novamente.');
+                  });
+                  return;
+                }
                 if (ctx.mounted) Navigator.pop(ctx);
-                load();
+                await load();
               },
-              child: const Text('Registrar'),
+              child: Text(saving ? 'Registrando…' : 'Registrar'),
             )),
           ]),
         ),
@@ -168,7 +246,12 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: kInvestColor))
-          : Column(children: [
+          : _loadFailed
+            ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Não foi possível carregar os investimentos.'),
+                TextButton(onPressed: load, child: const Text('Tentar novamente')),
+              ]))
+            : Column(children: [
               Padding(padding: const EdgeInsets.all(12), child: Column(children: [
                 Row(children: [
                   Expanded(child: _card('Patrimônio', _patrimonio, kInvestColor, context)),
@@ -215,7 +298,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                 const SizedBox(width: 4),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline, color: kMuted, size: 20),
-                                  onPressed: () => _delete(inv),
+                                  onPressed: _deleting ? null : () => _delete(inv),
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(),
                                 ),

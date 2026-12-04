@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme.dart';
-import '../main.dart' show needsPasswordSetup;
-import '../services/db.dart';
+import '../main.dart' show finishPasswordSetup;
 
 class SetPasswordScreen extends StatefulWidget {
-  const SetPasswordScreen({super.key});
+  final bool recovery;
+  const SetPasswordScreen({super.key, this.recovery = false});
   @override
   State<SetPasswordScreen> createState() => _SetPasswordScreenState();
 }
@@ -26,6 +26,7 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
   }
 
   Future<void> _save() async {
+    if (_loading) return;
     final pass = _passCtrl.text;
     if (pass.length < 6) {
       setState(() => _error = 'A senha deve ter no mínimo 6 caracteres.');
@@ -40,11 +41,11 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
     try {
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: pass));
-      // Criar categorias padrão para o novo usuário
-      await DB.seedDefaultCategories();
-      // Limpar a flag de convite
-      needsPasswordSetup.value = false;
-      // ValueNotifier notifica o AuthGate automaticamente
+      try {
+        await finishPasswordSetup();
+      } catch (_) {
+        // A senha já foi alterada; falha em limpar a URL não invalida a troca.
+      }
     } on AuthException catch (e) {
       if (mounted) setState(() { _error = e.message; _loading = false; });
     } catch (e) {
@@ -70,13 +71,14 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
                 border: Border.all(color: kGreen.withOpacity(0.5), width: 2)),
               child: const Icon(Icons.lock_open_outlined, color: kGreen, size: 40)),
             const SizedBox(height: 24),
-            const Text('Bem-vindo ao\nFinanças Pessoais!',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kText),
+            Text(widget.recovery ? 'Crie uma nova senha' : 'Bem-vindo ao\nFinanças Pessoais!',
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kText),
               textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            const Text(
+            Text(
+              widget.recovery ? 'Escolha uma nova senha para voltar a acessar sua conta.' :
               'Você recebeu um convite de acesso.\nDefina uma senha para proteger sua conta.',
-              style: TextStyle(fontSize: 14, color: kMuted),
+              style: const TextStyle(fontSize: 14, color: kMuted),
               textAlign: TextAlign.center),
             const SizedBox(height: 40),
 

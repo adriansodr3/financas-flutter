@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
+import 'services/db.dart';
 import 'screens/login_screen.dart';
 import 'screens/set_password_screen.dart';
 import 'screens/pending_screen.dart';
@@ -26,21 +30,35 @@ Future<void> setTheme(String id) async {
   await prefs.setString(_kThemePrefKey, id);
 }
 
-// Flag global: usuário veio de link de convite e precisa definir senha
-final needsPasswordSetup = ValueNotifier<bool>(false);
+enum PasswordSetup { invite, recovery }
+final passwordSetup = ValueNotifier<PasswordSetup?>(null);
+
+Future<void> finishPasswordSetup() async {
+  passwordSetup.value = null;
+  if (kIsWeb) {
+    await SystemNavigator.routeInformationUpdated(uri: Uri(path: '/'), replace: true);
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Detectar token de convite na URL ANTES de inicializar o Supabase
   try {
     final uri = Uri.base;
-    final fragment = uri.fragment;
-    final params = Uri.splitQueryString(fragment);
-    if (params['type'] == 'invite') {
-      needsPasswordSetup.value = true;
+    final fragment = Uri.splitQueryString(uri.fragment);
+    final type = fragment['type'] ?? uri.queryParameters['type'];
+    final hasAuthToken = fragment['access_token']?.isNotEmpty == true ||
+        uri.queryParameters['code']?.isNotEmpty == true ||
+        uri.queryParameters['token_hash']?.isNotEmpty == true ||
+        uri.queryParameters['token']?.isNotEmpty == true;
+    if (hasAuthToken && type == 'invite') {
+      passwordSetup.value = PasswordSetup.invite;
+    } else if (hasAuthToken && type == 'recovery') {
+      passwordSetup.value = PasswordSetup.recovery;
     }
-  } catch (_) {}
+  } on FormatException {
+    // Se a URL não contém dados válidos, o login normal continua disponível.
+  }
 
   await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseKey);
 
@@ -75,80 +93,118 @@ class _AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
-  bool? _isApproved; // null = carregando, true = aprovado, false = pendente
+  bool? _isApproved;
+  bool _approvalFailed = false;
+  String? _approvalUser;
+  String? _checkingUser;
+  StreamSubscription<AuthState>? _authChanges;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Verificar sessão imediatamente ao abrir
-    WidgetsBinding.instance.addPostFrameCallback((_) => _validateSession());
+    _authChanges = Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+      if (state.event == AuthChangeEvent.passwordRecovery) {
+        passwordSetup.value = PasswordSetup.recovery;
+      } else if (state.event == AuthChangeEvent.signedOut) {
+        passwordSetup.value = null;
+        if (mounted) {
+          setState(() {
+            _approvalUser = null;
+            _checkingUser = null;
+            _isApproved = null;
+            _approvalFailed = false;
+          });
+        }
+      }
+    });
   }
 
   @override
   void dispose() {
+    _authChanges?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _validateSession();
-  }
-
-  Future<void> _validateSession() async {
-    try {
-      if (Supabase.instance.client.auth.currentSession == null) return;
-      await Supabase.instance.client.auth.refreshSession();
-      await _checkApproval();
-    } catch (_) {
-      await Supabase.instance.client.auth.signOut();
+    if (state == AppLifecycleState.resumed) {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null && passwordSetup.value == null) _checkApproval(uid);
     }
   }
 
-  Future<void> _checkApproval() async {
+  Future<void> _checkApproval(String uid) async {
+    if (_checkingUser == uid) return;
+    _checkingUser = uid;
+    final client = Supabase.instance.client;
     try {
-      final uid = Supabase.instance.client.auth.currentUser?.id;
-      if (uid == null) return;
-      final data = await Supabase.instance.client
-          .from('user_profiles')
-          .select('status')
-          .eq('id', uid)
-          .single();
-      final approved = data['status'] == 'approved';
-      if (mounted) setState(() => _isApproved = approved);
+      final data = await client.from('user_profiles').select('status').eq('id', uid).maybeSingle();
+      final approved = data?['status'] == 'approved';
+      if (approved && client.auth.currentUser?.id == uid) {
+        // A provisão falha separadamente: não invalida uma conta aprovada.
+        try {
+          await DB.seedDefaultCategories();
+        } catch (_) {}
+      }
+      if (mounted && client.auth.currentUser?.id == uid) {
+        setState(() {
+          _approvalUser = uid;
+          _isApproved = approved;
+          _approvalFailed = data == null;
+        });
+      }
     } catch (_) {
-      // Tabela pode não existir ainda — considerar aprovado
-      if (mounted) setState(() => _isApproved = true);
+      if (mounted && client.auth.currentUser?.id == uid) {
+        setState(() {
+          _approvalUser = uid;
+          _isApproved = null;
+          _approvalFailed = true;
+        });
+      }
+    } finally {
+      if (_checkingUser == uid) _checkingUser = null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: needsPasswordSetup,
-      builder: (context, needsSetup, _) {
+    return ValueListenableBuilder<PasswordSetup?>(
+      valueListenable: passwordSetup,
+      builder: (context, setup, _) {
         return StreamBuilder<AuthState>(
           stream: Supabase.instance.client.auth.onAuthStateChange,
           builder: (context, snapshot) {
-            final session = snapshot.data?.session
-                ?? Supabase.instance.client.auth.currentSession;
-
-            if (session != null) {
-              if (needsSetup) return const SetPasswordScreen();
-              // Verificar aprovação ao logar
-              if (_isApproved == null) {
-                _checkApproval();
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator(color: kPurple)));
-              }
-              if (_isApproved == false) return const PendingApprovalScreen();
-              return const _MainShell();
+            final session = Supabase.instance.client.auth.currentSession;
+            if (session == null) return const LoginScreen();
+            final uid = session.user.id;
+            if (setup != null) {
+              return SetPasswordScreen(recovery: setup == PasswordSetup.recovery);
             }
-            // Reset ao deslogar
-            if (_isApproved != null) {
-              Future.microtask(() { if (mounted) setState(() => _isApproved = null); });
+            if (_approvalUser == uid && _approvalFailed) {
+              return Scaffold(body: Center(child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Não foi possível verificar a aprovação da conta.',
+                    textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  ElevatedButton(onPressed: () {
+                    setState(() => _approvalFailed = false);
+                    _checkApproval(uid);
+                  }, child: const Text('Tentar novamente')),
+                  TextButton(onPressed: () => Supabase.instance.client.auth.signOut(),
+                    child: const Text('Sair da conta')),
+                ]),
+              )));
             }
-            return const LoginScreen();
+            if (_approvalUser != uid || _isApproved == null) {
+              _checkApproval(uid);
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator(color: kPurple)));
+            }
+            if (!_isApproved!) return const PendingApprovalScreen();
+            return const _MainShell();
           },
         );
       },
