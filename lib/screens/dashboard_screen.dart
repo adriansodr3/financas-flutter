@@ -40,9 +40,10 @@ class _CategoryChartState extends State<_CategoryChart> {
     if (index < 0 || index >= widget.catSummary.length) return;
     final cat = widget.catSummary[index];
     final catName = cat['name'] as String? ?? 'Sem categoria';
+    final categoryId = cat['category_id'] as String?;
     final color = _kChartColors[index % _kChartColors.length];
     final catTxs = widget.txs
-        .where((t) => t.type == 'expense' && (t.categoryName ?? 'Sem categoria') == catName)
+        .where((t) => t.type == 'expense' && t.categoryId == categoryId)
         .toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
     final total = (cat['total'] as num?)?.toDouble() ?? 0.0;
@@ -227,6 +228,38 @@ class _CategoryChartState extends State<_CategoryChart> {
   }
 }
 
+class DashboardMonthTotals {
+  final double incomeWithPrevious, expense, fixedExpense, futureExpense;
+
+  const DashboardMonthTotals(
+    this.incomeWithPrevious, this.expense, this.fixedExpense, this.futureExpense,
+  );
+
+  factory DashboardMonthTotals.fromTransactions(
+    List<Transaction> transactions, {
+    required double previousBalance,
+    required DateTime now,
+  }) {
+    final today = DateTime(now.year, now.month, now.day);
+    double income = 0, expense = 0, fixedExpense = 0, futureExpense = 0;
+    for (final tx in transactions) {
+      if (tx.type == 'income') {
+        income += tx.amount;
+      } else {
+        expense += tx.amount;
+        if (tx.isFixed) fixedExpense += tx.amount;
+        final date = DateTime.tryParse(tx.date);
+        if (date != null && date.isAfter(today)) futureExpense += tx.amount;
+      }
+    }
+    return DashboardMonthTotals(
+      income + previousBalance, expense, fixedExpense, futureExpense,
+    );
+  }
+
+  double get balance => incomeWithPrevious - expense;
+}
+
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
   @override
@@ -238,9 +271,11 @@ class DashboardScreenState extends State<DashboardScreen> {
   int _year  = DateTime.now().year;
   int _month = DateTime.now().month;
 
-  bool _loading = true;
+  bool _loading = true, _loadFailed = false;
+  bool _fixedSynchronized = true;
+  int _loadEpoch = 0;
   List<Transaction> _txs = [];
-  double _income = 0, _expense = 0, _fixed = 0, _pending = 0;
+  double _income = 0, _expense = 0, _fixed = 0, _futureExpenses = 0;
   List<Map<String, dynamic>> _catSummary = [];
 
   @override
@@ -250,44 +285,37 @@ class DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (!mounted) return;
+    final epoch = ++_loadEpoch;
+    final year = _year, month = _month;
+    setState(() { _loading = true; _loadFailed = false; });
     try {
-      await DB.materializeFixed(_year, _month);
+      final fixedSynchronized = await DB.materializeFixed(year, month);
+      if (!mounted || epoch != _loadEpoch) return;
       final results = await Future.wait([
-        DB.getTransactions(_year, _month),
-        DB.getBalanceBefore(_year, _month),
-        DB.getActiveFixed(),
-        DB.getPendingFromMonth(_year, _month),
-        DB.getSummaryByCategory(_year, _month),
+        DB.getTransactions(year, month),
+        DB.getBalanceBefore(year, month),
       ]);
-      final txs    = results[0] as List<Transaction>;
-      final prev   = results[1] as double;
-      final fixeds = results[2] as List<FixedExpense>;
-      final pend   = results[3] as double;
-      final catSum = results[4] as List<Map<String, dynamic>>;
-
-      double inc = 0, exp = 0;
-      for (final t in txs) {
-        if (t.type == 'income') inc += t.amount;
-        else exp += t.amount;
+      if (!mounted || epoch != _loadEpoch) return;
+      final txs = results[0] as List<Transaction>;
+      final previousBalance = results[1] as double;
+      final totals = DashboardMonthTotals.fromTransactions(
+        txs, previousBalance: previousBalance, now: DateTime.now(),
+      );
+      setState(() {
+        _fixedSynchronized = fixedSynchronized;
+        _txs = txs;
+        _income = totals.incomeWithPrevious;
+        _expense = totals.expense;
+        _fixed = totals.fixedExpense;
+        _futureExpenses = totals.futureExpense;
+        _catSummary = DB.summarizeTransactionsByCategory(txs);
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted && epoch == _loadEpoch) {
+        setState(() { _loading = false; _loadFailed = true; });
       }
-      final fixedExp = fixeds
-          .where((f) => f.type == 'expense')
-          .fold(0.0, (s, f) => s + f.amount);
-
-      if (mounted) {
-        setState(() {
-          _txs        = txs;
-          _income     = inc + (prev > 0 ? prev : 0);
-          _expense    = exp;
-          _fixed      = fixedExp;
-          _pending    = pend;
-          _catSummary = catSum;
-          _loading    = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -347,15 +375,32 @@ class DashboardScreenState extends State<DashboardScreen> {
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator(color: kPurple))
-                  : RefreshIndicator(
+                  : _loadFailed
+                      ? Center(child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Não foi possível carregar este mês.'),
+                            TextButton(onPressed: _load, child: const Text('Tentar novamente')),
+                          ],
+                        ))
+                      : RefreshIndicator(
                       onRefresh: _load,
                       color: kPurple,
                       child: ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
+                          if (!_fixedSynchronized)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: Text(
+                                'Os fixos ainda não foram sincronizados. O saldo deste mês pode estar incompleto.',
+                                style: TextStyle(color: kOrange),
+                              ),
+                            ),
                           Row(children: [
                             Expanded(child: SummaryCard(
-                                label: 'ENTRADAS + SALDO ANT.', value: _income, color: kGreen)),
+                                label: 'ENTRADAS + SALDO ANT.', value: _income,
+                                color: _income >= 0 ? kGreen : kRed)),
                             const SizedBox(width: 8),
                             Expanded(child: SummaryCard(
                                 label: 'SAIDAS DO MES', value: _expense, color: kRed)),
@@ -367,10 +412,10 @@ class DashboardScreenState extends State<DashboardScreen> {
                                 color: _saldo >= 0 ? kGreen : kRed)),
                             const SizedBox(width: 8),
                             Expanded(child: SummaryCard(
-                                label: 'FIXOS', value: _fixed, color: kRed)),
+                                label: 'FIXOS DO MÊS', value: _fixed, color: kRed)),
                             const SizedBox(width: 8),
                             Expanded(child: SummaryCard(
-                                label: 'FALTA PAGAR', value: _pending, color: kOrange)),
+                                label: 'DESPESAS FUTURAS', value: _futureExpenses, color: kOrange)),
                           ]),
                           const SizedBox(height: 16),
                           Row(children: [

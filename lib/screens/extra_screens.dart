@@ -7,6 +7,7 @@ import '../main.dart' show themeNotifier, setTheme;
 import '../utils/fullscreen.dart';
 import '../models/models.dart';
 import '../services/db.dart';
+import '../services/push_service.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
 
@@ -33,7 +34,8 @@ class ReportsScreenState extends State<ReportsScreen>
   int _startYear = DateTime.now().year, _startMonth = 1;
   int _endYear   = DateTime.now().year, _endMonth   = DateTime.now().month;
 
-  bool _loading = true;
+  bool _loading = true, _loadFailed = false;
+  int _loadEpoch = 0;
 
   // dados
   double _income = 0, _expense = 0, _fixedExp = 0, _varExp = 0, _instExp = 0;
@@ -61,63 +63,56 @@ class ReportsScreenState extends State<ReportsScreen>
   }
 
   Future<void> _loadAll() async {
-    setState(() => _loading = true);
-    late Map<String, double> stats;
-    late List<Map<String, dynamic>> catSum;
-    late List<Map<String, dynamic>> evol;
-
-    if (_isPeriod) {
+    if (!mounted) return;
+    final epoch = ++_loadEpoch;
+    final isPeriod = _isPeriod;
+    final year = _year, month = _month;
+    final sy = _startYear, sm = _startMonth, ey = _endYear, em = _endMonth;
+    setState(() { _loading = true; _loadFailed = false; });
+    try {
       final results = await Future.wait([
-        DB.getStatsForPeriod(_startYear, _startMonth, _endYear, _endMonth),
-        DB.getSummaryByCategoryForPeriod(_startYear, _startMonth, _endYear, _endMonth),
-        DB.getBalanceBefore(_startYear, _startMonth),
-        DB.getEvolutionForPeriod(_startYear, _startMonth, _endYear, _endMonth),
+        if (isPeriod) ...[
+          DB.getStatsForPeriod(sy, sm, ey, em),
+          DB.getSummaryByCategoryForPeriod(sy, sm, ey, em),
+          DB.getBalanceBefore(sy, sm),
+          DB.getEvolutionForPeriod(sy, sm, ey, em),
+        ] else ...[
+          DB.getMonthStats(year, month),
+          DB.getSummaryByCategory(year, month),
+          DB.getBalanceBefore(year, month),
+          DB.getEvolution(year, month),
+        ],
         DB.getInvestments(),
       ]);
-      stats  = results[0] as Map<String, double>;
-      catSum = results[1] as List<Map<String, dynamic>>;
-      _balanceBefore = results[2] as double;
-      evol   = results[3] as List<Map<String, dynamic>>;
-      final invs = results[4] as List<Map<String, dynamic>>;
-      double ap=0, rs=0, rd=0;
-      for (final i in invs) {
-        final amt = (i['amount'] as num).toDouble();
-        if (i['type']=='aporte') ap+=amt;
-        else if (i['type']=='resgate') rs+=amt;
-        else if (i['type']=='rendimento') rd+=amt;
+      if (!mounted || epoch != _loadEpoch) return;
+      final stats = results[0] as Map<String, double>;
+      final investments = results[4] as List<Map<String, dynamic>>;
+      double assets = 0.0;
+      for (final row in investments) {
+        final amount = (row['amount'] as num).toDouble();
+        if (row['type'] == 'resgate') {
+          assets -= amount;
+        } else if (row['type'] == 'aporte' || row['type'] == 'rendimento') {
+          assets += amount;
+        }
       }
-      _investTotal = ap - rs + rd;
-    } else {
-      final results = await Future.wait([
-        DB.getMonthStats(_year, _month),
-        DB.getSummaryByCategory(_year, _month),
-        DB.getBalanceBefore(_year, _month),
-        DB.getEvolution(_year, _month),
-        DB.getInvestments(),
-      ]);
-      stats  = results[0] as Map<String, double>;
-      catSum = results[1] as List<Map<String, dynamic>>;
-      _balanceBefore = results[2] as double;
-      evol   = results[3] as List<Map<String, dynamic>>;
-      final invs = results[4] as List<Map<String, dynamic>>;
-      double ap=0, rs=0, rd=0;
-      for (final i in invs) {
-        final amt = (i['amount'] as num).toDouble();
-        if (i['type']=='aporte') ap+=amt;
-        else if (i['type']=='resgate') rs+=amt;
-        else if (i['type']=='rendimento') rd+=amt;
+      setState(() {
+        _income = stats['income']!;
+        _expense = stats['expense']!;
+        _fixedExp = stats['fixedExp']!;
+        _instExp = stats['instExp']!;
+        _varExp = stats['varExp']!;
+        _catSummary = results[1] as List<Map<String, dynamic>>;
+        _balanceBefore = results[2] as double;
+        _evolution = results[3] as List<Map<String, dynamic>>;
+        _investTotal = assets;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted && epoch == _loadEpoch) {
+        setState(() { _loading = false; _loadFailed = true; });
       }
-      _investTotal = ap - rs + rd;
     }
-
-    _income   = stats['income']!;
-    _expense  = stats['expense']!;
-    _fixedExp = stats['fixedExp']!;
-    _instExp  = stats['instExp']!;
-    _varExp   = stats['varExp']!;
-    _catSummary = catSum;
-    _evolution  = evol;
-    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _showPeriodPicker() async {
@@ -271,10 +266,19 @@ class ReportsScreenState extends State<ReportsScreen>
     ),
     body: _loading
       ? const Center(child: CircularProgressIndicator(color: kPurple))
-      : TabBarView(
+      : _loadFailed
+        ? Center(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Não foi possível carregar o relatório.'),
+              TextButton(onPressed: _loadAll, child: const Text('Tentar novamente')),
+            ],
+          ))
+        : TabBarView(
           controller: _tab,
           children: [
             _ResumoTab(
+              onRefresh: _loadAll,
               year: _year, month: _month,
               onPrev: _isPeriod ? null : _prev,
               onNext: _isPeriod ? null : _next,
@@ -332,7 +336,10 @@ class _ResumoTab extends StatelessWidget {
   final double balanceBefore, investTotal;
   final List<Map<String, dynamic>> catSummary;
 
+  final Future<void> Function() onRefresh;
+
   const _ResumoTab({
+    required this.onRefresh,
     required this.year, required this.month,
     required this.onPrev, required this.onNext,
     required this.isPeriod,
@@ -353,7 +360,7 @@ class _ResumoTab extends StatelessWidget {
     final topExp = catSummary.where((c) => c['type']=='expense').take(3).toList();
 
     return RefreshIndicator(
-      onRefresh: () async {},
+      onRefresh: onRefresh,
       color: kPurple,
       child: ListView(padding: const EdgeInsets.all(14), children: [
         if (!isPeriod)
@@ -386,7 +393,7 @@ class _ResumoTab extends StatelessWidget {
           const SizedBox(width: 8),
           _KpiCard('Despesas', expense, kRed, icon: Icons.arrow_upward_rounded),
           const SizedBox(width: 8),
-          _KpiCard('Saldo do Mês', _saldoMes, positivo ? kGreen : kRed,
+          _KpiCard(isPeriod ? 'Saldo do Período' : 'Saldo do Mês', _saldoMes, positivo ? kGreen : kRed,
               icon: positivo ? Icons.trending_up : Icons.trending_down),
         ]),
         const SizedBox(height: 8),
@@ -401,7 +408,7 @@ class _ResumoTab extends StatelessWidget {
           const SizedBox(width: 8),
           _KpiCard('Poupança', null, _taxaPoupanca >= 20 ? kGreen : _taxaPoupanca >= 5 ? kOrange : kRed,
               icon: Icons.percent,
-              pct: _taxaPoupanca),
+              pct: income > 0 ? _taxaPoupanca : null),
         ]),
         const SizedBox(height: 14),
 
@@ -413,7 +420,9 @@ class _ResumoTab extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(
-                'Fixas + Parcelas comprometem ${_comprometido.toStringAsFixed(1)}% da receita',
+                income <= 0
+                  ? 'Sem receita para calcular o comprometimento'
+                  : 'Fixas + Parcelas comprometem ${_comprometido.toStringAsFixed(1)}% da receita',
                 style: const TextStyle(fontSize: 12, color: kMuted),
               )),
               Text(
@@ -582,7 +591,8 @@ class _CategoriasTabState extends State<_CategoriasTab> {
       ),
       Expanded(
         child: filtered.isEmpty
-          ? const EmptyState(icon: Icons.bar_chart_outlined, message: 'Sem dados neste mês')
+          ? EmptyState(icon: Icons.bar_chart_outlined, message: widget.isPeriod
+              ? 'Sem dados neste período' : 'Sem dados neste mês')
           : ListView(padding: const EdgeInsets.fromLTRB(12,0,12,12), children: [
               // Pie chart
               if (filtered.length > 1)
@@ -686,7 +696,8 @@ class _EvolucaoTab extends StatelessWidget {
 
     return ListView(padding: const EdgeInsets.all(14), children: [
       // ── Gráfico de barras ──
-      _SecTitle('Receita vs Despesa — Últimos 6 Meses'),
+      _SecTitle(isPeriod ? 'Receita vs Despesa — Período selecionado'
+          : 'Receita vs Despesa — Últimos 6 Meses'),
       const SizedBox(height: 8),
       Card(child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 16, 16, 8),
@@ -697,7 +708,6 @@ class _EvolucaoTab extends StatelessWidget {
               barTouchData: BarTouchData(
                 touchTooltipData: BarTouchTooltipData(
                   getTooltipItem: (group, gi, rod, ri) {
-                    final m = evolution[group.x];
                     final label = ri == 0 ? 'Receita' : 'Despesa';
                     final color = ri == 0 ? kGreen : kRed;
                     return BarTooltipItem(
@@ -885,7 +895,7 @@ class _KpiCard extends StatelessWidget {
             child: Text(
               pct != null
                 ? '${pct!.toStringAsFixed(1)}%'
-                : fmtCurrency(value!),
+                : value != null ? fmtCurrency(value!) : '—',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color),
             ),
           ),
@@ -1031,20 +1041,33 @@ class CategoriesScreen extends StatefulWidget {
 class CategoriesScreenState extends State<CategoriesScreen> {
   void load() { _load(); }
   List<Category> _cats = [];
-  bool _loading = true;
+  bool _loading = true, _loadFailed = false;
+  int _loadEpoch = 0;
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final cats = await DB.getCategories();
-    if (mounted) setState(() { _cats = cats; _loading = false; });
+    if (!mounted) return;
+    final epoch = ++_loadEpoch;
+    setState(() { _loading = true; _loadFailed = false; });
+    try {
+      final cats = await DB.getCategories();
+      if (mounted && epoch == _loadEpoch) {
+        setState(() { _cats = cats; _loading = false; });
+      }
+    } catch (_) {
+      if (mounted && epoch == _loadEpoch) {
+        setState(() { _loading = false; _loadFailed = true; });
+      }
+    }
   }
 
   Future<void> _add() async {
     String selType = 'expense';
     String selIcon = 'more_horiz';
+    bool saving = false;
+    String? feedback;
     final nameCtrl = TextEditingController();
 
     await showModalBottomSheet(
@@ -1056,7 +1079,9 @@ class CategoriesScreenState extends State<CategoriesScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Nova Categoria', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
+            TextField(controller: nameCtrl, enabled: !saving,
+                decoration: InputDecoration(labelText: 'Nome', errorText: feedback),
+                onChanged: (_) { if (feedback != null) setSt(() => feedback = null); }),
             const SizedBox(height: 12),
             // Tipo
             Row(children: ['expense','income'].map((t) => Expanded(child: Padding(
@@ -1102,13 +1127,32 @@ class CategoriesScreenState extends State<CategoriesScreen> {
             )),
             const SizedBox(height: 16),
             SizedBox(width: double.infinity, child: ElevatedButton(
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty) return;
-                await DB.createCategory(nameCtrl.text.trim(), selType, selIcon);
-                Navigator.pop(ctx);
-                _load();
+              onPressed: saving ? null : () async {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) {
+                  setSt(() => feedback = 'Informe um nome para a categoria.');
+                  return;
+                }
+                setSt(() { saving = true; feedback = null; });
+                try {
+                  await DB.createCategory(name, selType, selIcon);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) _load();
+                } on PostgrestException catch (error) {
+                  if (ctx.mounted) setSt(() {
+                    saving = false;
+                    feedback = error.code == '23505'
+                        ? 'Já existe uma categoria desse tipo com esse nome.'
+                        : 'Não foi possível salvar a categoria. Tente novamente.';
+                  });
+                } catch (_) {
+                  if (ctx.mounted) setSt(() {
+                    saving = false;
+                    feedback = 'Não foi possível salvar a categoria. Tente novamente.';
+                  });
+                }
               },
-              child: const Text('Salvar'),
+              child: Text(saving ? 'Salvando…' : 'Salvar'),
             )),
           ]),
         ),
@@ -1122,7 +1166,15 @@ class CategoriesScreenState extends State<CategoriesScreen> {
       bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
     body: _loading
       ? const Center(child: CircularProgressIndicator(color: kPurple))
-      : _cats.isEmpty
+      : _loadFailed
+        ? Center(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Não foi possível carregar as categorias.'),
+              TextButton(onPressed: _load, child: const Text('Tentar novamente')),
+            ],
+          ))
+        : _cats.isEmpty
         ? const EmptyState(icon: Icons.label_outline, message: 'Nenhuma categoria')
         : ListView.builder(
             padding: const EdgeInsets.fromLTRB(12,8,12,80),
@@ -1147,9 +1199,24 @@ class CategoriesScreenState extends State<CategoriesScreen> {
                     onPressed: () async {
                       final ok = await confirmSheet(context,
                           title: 'Excluir "${c.name}"',
-                          body: 'Lancamentos existentes nao serao afetados.',
+                          body: 'Para preservar seu histórico, categorias em uso não podem ser excluídas.',
                           confirmLabel: 'Excluir');
-                      if (ok == true) { await DB.deleteCategory(c.id); _load(); }
+                      if (ok != true || !mounted) return;
+                      try {
+                        final deleted = await DB.deleteCategory(c.id);
+                        if (!mounted) return;
+                        if (deleted) {
+                          _load();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Categoria em uso. Seus lançamentos não foram alterados.'),
+                          ));
+                        }
+                      } catch (_) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('Não foi possível excluir a categoria. Tente novamente.'),
+                        ));
+                      }
                     },
                   ),
                 ),
@@ -1197,8 +1264,12 @@ class ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadAvatar() async {
-    final url = await DB.getAvatarUrl();
-    if (mounted) setState(() => _avatarUrl = url);
+    try {
+      final url = await DB.getAvatarUrl();
+      if (mounted) setState(() => _avatarUrl = url);
+    } catch (_) {
+      // Uma falha de rede não faz a foto atual sumir.
+    }
   }
 
   Future<void> _changeAvatar() async {
@@ -1258,7 +1329,17 @@ class ProfileScreenState extends State<ProfileScreen> {
     }
 
     if (choice == 'remove') {
-      setState(() => _avatarUrl = null);
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = true);
+      try {
+        await DB.removeAvatar();
+        if (mounted) setState(() => _avatarUrl = null);
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Não foi possível remover a foto. Tente novamente.')));
+      } finally {
+        if (mounted) setState(() => _uploadingAvatar = false);
+      }
       return;
     }
 
@@ -1289,7 +1370,32 @@ class ProfileScreenState extends State<ProfileScreen> {
         title: 'Sair da conta',
         body: 'Deseja fazer logout?\nSeus dados ficam salvos na nuvem.',
         confirmLabel: 'Sair');
-    if (ok == true) await _sb.auth.signOut();
+    if (ok != true || !mounted) return;
+
+    final endpoint = await PushService.currentEndpoint();
+    var pushCleanupFailed = false;
+    if (endpoint != null) {
+      try {
+        await DB.deletePushSubscription(endpoint)
+            .timeout(const Duration(seconds: 6));
+      } catch (_) {
+        pushCleanupFailed = true;
+      }
+      final removed = await PushService.unsubscribe();
+      if (removed == endpoint) pushCleanupFailed = false;
+    }
+    if (mounted && pushCleanupFailed) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Não foi possível desativar os avisos deste navegador.'),
+      ));
+    }
+    try {
+      await _sb.auth.signOut();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Não foi possível sair. Tente novamente.'),
+      ));
+    }
   }
 
   void _showInstallPwaSheet(BuildContext ctx) {
@@ -1484,33 +1590,63 @@ class ProfileScreenState extends State<ProfileScreen> {
   Future<void> _changePassword() async {
     final ctrl = TextEditingController();
     final ctrl2 = TextEditingController();
-    await showModalBottomSheet(
-      context: context, isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24,20,24,40),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Alterar Senha', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 16),
-            TextField(controller: ctrl, obscureText: true, decoration: const InputDecoration(labelText: 'Nova senha')),
-            const SizedBox(height: 12),
-            TextField(controller: ctrl2, obscureText: true, decoration: const InputDecoration(labelText: 'Confirmar nova senha')),
-            const SizedBox(height: 16),
-            SizedBox(width: double.infinity, child: ElevatedButton(
-              onPressed: () async {
-                if (ctrl.text != ctrl2.text || ctrl.text.length < 6) return;
-                await _sb.auth.updateUser(UserAttributes(password: ctrl.text));
-                Navigator.pop(ctx);
-                if (context.mounted) ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Senha alterada!')));
-              },
-              child: const Text('Salvar'),
-            )),
-          ]),
-        ),
-      ),
-    );
+    bool saving = false;
+    String? error;
+    try {
+      await showModalBottomSheet(
+        context: context, isScrollControlled: true,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24,20,24,40),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Alterar Senha', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 16),
+              TextField(controller: ctrl, obscureText: true, enabled: !saving,
+                decoration: const InputDecoration(labelText: 'Nova senha')),
+              const SizedBox(height: 12),
+              TextField(controller: ctrl2, obscureText: true, enabled: !saving,
+                decoration: const InputDecoration(labelText: 'Confirmar nova senha')),
+              if (error != null) Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(error!, style: const TextStyle(color: kRed))),
+              const SizedBox(height: 16),
+              SizedBox(width: double.infinity, child: ElevatedButton(
+                onPressed: saving ? null : () async {
+                  if (ctrl.text.length < 6) {
+                    setModalState(() => error = 'A senha deve ter no mínimo 6 caracteres.');
+                    return;
+                  }
+                  if (ctrl.text != ctrl2.text) {
+                    setModalState(() => error = 'As senhas não coincidem.');
+                    return;
+                  }
+                  setModalState(() { saving = true; error = null; });
+                  try {
+                    await _sb.auth.updateUser(UserAttributes(password: ctrl.text));
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) ScaffoldMessenger.of(context)
+                        .showSnackBar(const SnackBar(content: Text('Senha alterada!')));
+                  } on AuthException catch (e) {
+                    if (ctx.mounted) setModalState(() { saving = false; error = e.message; });
+                  } catch (_) {
+                    if (ctx.mounted) setModalState(() {
+                      saving = false; error = 'Não foi possível alterar a senha. Tente novamente.';
+                    });
+                  }
+                },
+                child: Text(saving ? 'Salvando…' : 'Salvar'),
+              )),
+            ]),
+          ),
+        )),
+      );
+    } finally {
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        ctrl.dispose();
+        ctrl2.dispose();
+      });
+    }
   }
 
   @override

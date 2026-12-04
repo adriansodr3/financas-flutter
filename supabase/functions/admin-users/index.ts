@@ -70,7 +70,12 @@ serve(async (req) => {
         counts[table] = count ?? 0
       }
 
-      // Plano free do Supabase: 500MB = 524288000 bytes
+      const { count: activeFixedCount, error: activeFixedError } = await adminClient
+      .from("fixed_expenses").select("*", { count: "exact", head: true }).eq("active", true)
+    if (activeFixedError) throw activeFixedError
+    counts.active_fixed_expenses = activeFixedCount ?? 0
+
+    // Plano free do Supabase: 500MB = 524288000 bytes
       const LIMIT_BYTES = 500 * 1024 * 1024
 
       return new Response(JSON.stringify({
@@ -84,7 +89,16 @@ serve(async (req) => {
 
     // ── RESET PASSWORD ──────────────────────────────────────
     if (action === "reset-password") {
-      await adminClient.auth.admin.generateLink({ type: "recovery", email })
+      if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return new Response(JSON.stringify({ error: "E-mail inválido" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" }
+        })
+      }
+      // Do not use generateLink: it generates a link without delivering email.
+      const { error } = await userClient.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: "https://adriansodr3.github.io/financas-flutter/",
+      })
+      if (error) throw error
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       })
@@ -138,11 +152,19 @@ serve(async (req) => {
 
     // ── APPROVE USER ─────────────────────────────────────────
     if (action === "approve") {
-      const { error } = await adminClient
+      const { data, error } = await adminClient
         .from('user_profiles')
         .update({ status: 'approved', approved_at: new Date().toISOString() })
         .eq('id', userId)
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle()
       if (error) throw error
+      if (!data) {
+        return new Response(JSON.stringify({ error: "Cadastro pendente não encontrado" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" }
+        })
+      }
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       })

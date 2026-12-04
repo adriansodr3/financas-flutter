@@ -19,7 +19,7 @@ class TxActionSheet extends StatelessWidget {
     final color   = isInc ? kGreen : kRed;
     final now     = DateTime.now();
     final txDate  = DateTime.tryParse(tx.date);
-    final isFuture = txDate != null && txDate.isAfter(DateTime(now.year, now.month, 1));
+    final isFuture = txDate != null && txDate.isAfter(DateTime(now.year, now.month, now.day));
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
@@ -50,13 +50,12 @@ class TxActionSheet extends StatelessWidget {
         // Botão Editar
         if (!isInst) SizedBox(width: double.infinity, child: OutlinedButton.icon(
           onPressed: () async {
-            Navigator.pop(context);
-            await Future.delayed(const Duration(milliseconds: 200));
-            if (context.mounted) {
-              final ok = await showModalBottomSheet<bool>(context: context, isScrollControlled: true,
-                  builder: (_) => TxFormSheet(type: tx.type, year: year, month: month, tx: tx));
-              if (ok == true && context.mounted) Navigator.pop(context, true);
-            }
+            final ok = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => TxFormSheet(type: tx.type, year: year, month: month, tx: tx),
+            );
+            if (ok == true && context.mounted) Navigator.pop(context, true);
           },
           icon: const Icon(Icons.edit_outlined),
           label: Text(isFixed ? 'Editar (somente este mes)' : 'Editar'),
@@ -75,8 +74,19 @@ class TxActionSheet extends StatelessWidget {
                 confirmLabel: 'Adiantar',
                 confirmColor: kOrange);
               if (ok == true && context.mounted) {
-                await DB.advanceTransaction(txId: tx.id, newDate: today);
-                if (context.mounted) Navigator.pop(context, true);
+                try {
+                  await DB.advanceTransaction(
+                    txId: tx.id,
+                    newDate: today,
+                    fixedExpenseId: isFixed ? tx.fixedExpenseId : null,
+                    originalDate: tx.date,
+                  );
+                  if (context.mounted) Navigator.pop(context, true);
+                } catch (_) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Não foi possível adiantar o lançamento.')),
+                  );
+                }
               }
             },
             icon: const Icon(Icons.fast_forward_outlined),
@@ -93,12 +103,18 @@ class TxActionSheet extends StatelessWidget {
                 : isInst ? 'Excluir esta parcela?' : 'Excluir este lancamento?';
             final ok = await confirmSheet(context, title: 'Excluir', body: label, confirmLabel: 'Excluir');
             if (ok == true && context.mounted) {
-              if (isFixed && tx.fixedExpenseId != null) {
-                await DB.deleteFixedMonth(tx.id, tx.fixedExpenseId!, year, month);
-              } else {
-                await DB.deleteTransaction(tx.id);
+              try {
+                if (isFixed && tx.fixedExpenseId != null) {
+                  await DB.deleteFixedMonth(tx.id, tx.fixedExpenseId!, year, month);
+                } else {
+                  await DB.deleteTransaction(tx.id);
+                }
+                if (context.mounted) Navigator.pop(context, true);
+              } catch (_) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Não foi possível excluir o lançamento.')),
+                );
               }
-              if (context.mounted) Navigator.pop(context, true);
             }
           },
           icon: const Icon(Icons.delete_outline),

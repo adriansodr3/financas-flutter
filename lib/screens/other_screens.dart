@@ -1,8 +1,10 @@
 // ── transactions_screen.dart ──────────────────────────────
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../models/models.dart';
 import '../services/db.dart';
 import '../theme.dart';
+import '../utils/amount_input.dart';
 import '../widgets/widgets.dart';
 import '../widgets/category_picker.dart';
 import 'tx_form_sheet.dart';
@@ -19,17 +21,34 @@ class TransactionsScreenState extends State<TransactionsScreen> {
   int _year = DateTime.now().year, _month = DateTime.now().month;
   List<Transaction> _txs = [];
   bool _loading = true;
+  String? _loadWarning;
+  int _loadRevision = 0;
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    await DB.materializeFixed(_year, _month);
-    final txs = await DB.getTransactions(_year, _month);
-    if (mounted) setState(() { _txs = txs; _loading = false; });
+    final revision = ++_loadRevision;
+    final year = _year, month = _month;
+    setState(() { _loading = true; _loadWarning = null; });
+    try {
+      final recurringAvailable = await DB.materializeFixed(year, month);
+      final txs = await DB.getTransactions(year, month);
+      if (!mounted || revision != _loadRevision) return;
+      setState(() {
+        _txs = txs;
+        _loading = false;
+        _loadWarning = recurringAvailable ? null : 'Os fixos deste mês podem estar incompletos.';
+      });
+    } catch (_) {
+      if (!mounted || revision != _loadRevision) return;
+      setState(() {
+        _txs = [];
+        _loading = false;
+        _loadWarning = 'Não foi possível carregar os lançamentos.';
+      });
+    }
   }
-
   void _prev() { setState(() { if (_month==1){_year--;_month=12;}else _month--; }); _load(); }
   void _next() { setState(() { if (_month==12){_year++;_month=1;}else _month++; }); _load(); }
   void _today(){ final n=DateTime.now(); setState((){_year=n.year;_month=n.month;}); _load(); }
@@ -52,6 +71,10 @@ class TransactionsScreenState extends State<TransactionsScreen> {
   Widget build(BuildContext context) => Scaffold(
         body: Column(children: [
       MonthNav(year: _year, month: _month, onPrev: _prev, onNext: _next, onToday: _today),
+      if (_loadWarning != null) ListTile(
+        leading: const Icon(Icons.warning_amber_rounded), title: Text(_loadWarning!),
+        trailing: TextButton(onPressed: _load, child: const Text('Tentar novamente')),
+      ),
       Expanded(
         child: _loading
           ? const Center(child: CircularProgressIndicator(color: kPurple))
@@ -100,57 +123,112 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
   void load() { _load(); }
   List<Installment> _items = [];
   bool _loading = true;
-  Installment? _undoInst;
+  final _busyInstallmentIds = <String>{};
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() => _loading = true);
-    final items = await DB.getInstallments();
-    if (mounted) setState(() { _items = items; _loading = false; });
-  }
-
-  Future<void> _settle(Installment inst) async {
-    final pp = await DB.getInstallmentPaidPending(inst.id);
-    final total = (pp['paid']! + pp['pending']!);
-    final ok = await confirmSheet(
-      context,
-      title: 'Quitar "${inst.description}"',
-      body: 'Sera lancada uma despesa de ${fmtCurrency(total)} hoje.\n\nPago: ${fmtCurrency(pp["paid"]!)}\nFalta: ${fmtCurrency(pp["pending"]!)}',
-      confirmLabel: 'Quitar',
-      confirmColor: kGreen,
-    );
-    if (ok != true) return;
-    final settled = await DB.settleInstallment(inst);
-    setState(() { _undoInst = inst; });
-    _load();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('"${inst.description}" quitado — ${fmtCurrency(settled)}'),
-        action: SnackBarAction(
-          label: 'Desfazer',
-          onPressed: _undo,
-        ),
-        duration: const Duration(seconds: 8),
-      ));
+    try {
+      final items = await DB.getInstallments();
+      if (mounted) setState(() => _items = items);
+    } catch (_) {
+      if (mounted) _notice('Não foi possível carregar os parcelamentos. Tente novamente.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _undo() async {
-    if (_undoInst == null) return;
-    // Recriar parcelamento (sem parcelas passadas - simplificado)
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Para desfazer, crie o parcelamento novamente com as parcelas restantes.')));
-    setState(() => _undoInst = null);
+  void _notice(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  String _saveError(Object error, String fallback) {
+    if (error is PostgrestException) {
+      for (final message in [
+        'A data ou quantidade não pode alterar parcelas passadas ou adiantadas',
+        'A nova agenda não pode criar parcelas no passado',
+        'A extensão do parcelamento não pode criar parcelas no passado',
+        'O valor pendente mudou; atualize e confirme novamente',
+      ]) {
+        if (error.message == message) return '$message.';
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _settle(Installment inst) async {
+    if (_busyInstallmentIds.contains(inst.id)) return;
+    setState(() => _busyInstallmentIds.add(inst.id));
+    try {
+      final today = DateTime.now().toIso8601String().split('T').first;
+      final pp = await DB.getInstallmentPaidPending(inst.id);
+      if (!mounted) return;
+      final pending = pp['pending']!;
+      if (pending <= 0) {
+        _notice('Não há parcelas pendentes para quitar.');
+        return;
+      }
+      final ok = await confirmSheet(
+        context, title: 'Quitar "${inst.description}"',
+        body: 'Lançar ${fmtCurrency(pending)} hoje pelas parcelas de hoje em diante? As anteriores permanecem no histórico.',
+        confirmLabel: 'Quitar', confirmColor: kGreen,
+      );
+      if (ok != true || !mounted) return;
+      final settled = await DB.settleInstallment(inst, expectedAmount: pending, confirmedDate: today);
+      if (!mounted) return;
+      _notice('"${inst.description}" quitado: ${fmtCurrency(settled)}.');
+      await _load();
+    } catch (e) {
+      if (mounted) _notice(_saveError(e, 'Não foi possível quitar. Atualize e tente novamente.'));
+    } finally {
+      if (mounted) setState(() => _busyInstallmentIds.remove(inst.id));
+    }
+  }
+
+  Future<void> _cancel(Installment inst) async {
+    if (_busyInstallmentIds.contains(inst.id)) return;
+    setState(() => _busyInstallmentIds.add(inst.id));
+    try {
+      final ok = await confirmSheet(context,
+        title: 'Cancelar "${inst.description}"',
+        body: 'Remove apenas as parcelas de hoje em diante. As anteriores permanecem no histórico.',
+        confirmLabel: 'Cancelar pendentes');
+      if (ok != true || !mounted) return;
+      await DB.cancelInstallment(inst.id);
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) _notice('Não foi possível cancelar. Atualize e tente novamente.');
+    } finally {
+      if (mounted) setState(() => _busyInstallmentIds.remove(inst.id));
+    }
   }
 
   Future<void> _editInstallment(Installment inst) async {
+    Category? initialCategory;
+    try {
+      if (inst.categoryId != null) {
+        for (final c in await DB.getCategories(type: 'expense')) {
+          if (c.id == inst.categoryId) {
+            initialCategory = c;
+            break;
+          }
+        }
+      }
+    } catch (_) {
+      if (mounted) _notice('Não foi possível carregar as categorias. Tente novamente.');
+      return;
+    }
+    if (!mounted) return;
     final descCtrl = TextEditingController(text: inst.description);
     final amtCtrl  = TextEditingController(text: inst.installmentAmount.toStringAsFixed(2));
     final parcCtrl = TextEditingController(text: inst.totalParcelas.toString());
-    Category? selCat;
+    Category? selCat = initialCategory;
     String dateStr = inst.startDate;
+    bool saving = false;
+    String? formError;
 
     await showModalBottomSheet(
       context: context, isScrollControlled: true,
@@ -162,7 +240,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
             const Text('Editar Parcelamento',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text('Atualiza descricao, valor e numero de parcelas em todos os meses.',
+            const Text('Altera as parcelas pendentes sem reescrever as passadas ou adiantadas.',
                 style: TextStyle(fontSize: 12, color: kMuted)),
             const SizedBox(height: 16),
             TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descricao')),
@@ -188,7 +266,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   builder: (c, child) => Theme(
                     data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
                     child: child!));
-                if (picked != null) setSt(() => dateStr = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}');
+                if (picked != null && ctx.mounted) setSt(() => dateStr = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}');
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -203,25 +281,36 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            CategorySelector(type: 'expense', onChanged: (c) => selCat = c),
+            CategorySelector(type: 'expense', initial: initialCategory,
+              autoSelectFirst: false, onChanged: (c) => selCat = c),
             const SizedBox(height: 20),
+            if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
+              child: Text(formError!, style: const TextStyle(color: kRed))),
             SizedBox(width: double.infinity, child: ElevatedButton(
-              onPressed: () async {
-                final amt  = double.tryParse(amtCtrl.text.replaceAll(',','.'));
-                final nPar = int.tryParse(parcCtrl.text);
-                if (descCtrl.text.trim().isEmpty || amt == null || nPar == null || nPar < 1) return;
-                await DB.updateInstallmentFull(
-                  instId: inst.id,
-                  description: descCtrl.text.trim(),
-                  newAmount: amt,
-                  newParcelas: nPar,
-                  startDate: dateStr,
-                  categoryId: selCat?.id ?? inst.categoryId,
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
+              onPressed: saving ? null : () async {
+                final amt = parsePositiveAmount(amtCtrl.text);
+                final nPar = int.tryParse(parcCtrl.text.trim());
+                final desc = descCtrl.text.trim();
+                if (amt == null || nPar == null || nPar < 1 || nPar > 120 || desc.isEmpty) {
+                  setSt(() => formError = 'Informe uma descrição, valor positivo e de 1 a 120 parcelas.');
+                  return;
+                }
+                setSt(() { saving = true; formError = null; });
+                try {
+                  await DB.updateInstallmentFull(
+                    instId: inst.id, description: desc, newAmount: amt, newParcelas: nPar,
+                    startDate: dateStr, categoryId: selCat?.id ?? inst.categoryId,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) await _load();
+                } catch (e) {
+                  if (ctx.mounted) setSt(() {
+                    saving = false;
+                    formError = _saveError(e, 'Não foi possível salvar o parcelamento. Tente novamente.');
+                  });
+                }
               },
-              child: const Text('Salvar'),
+              child: Text(saving ? 'Salvando…' : 'Salvar'),
             )),
           ]),
         ),
@@ -231,8 +320,9 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
 
 
   Future<void> _addInstallment() async {
-    List<Category> cats = await DB.getCategories(type: 'expense');
-    Category? selCat = cats.isNotEmpty ? cats.first : null;
+    Category? selCat;
+    bool saving = false;
+    String? formError;
     final descCtrl  = TextEditingController();
     final instCtrl  = TextEditingController();
     final parcCtrl  = TextEditingController();
@@ -274,7 +364,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                     data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
                     child: child!),
                 );
-                if (picked != null) {
+                if (picked != null && ctx.mounted) {
                   dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}';
                 }
               },
@@ -291,20 +381,32 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
               onChanged: (c) { selCat = c; },
             ),
             const SizedBox(height: 16),
+            if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
+              child: Text(formError!, style: const TextStyle(color: kRed))),
             SizedBox(width: double.infinity, child: ElevatedButton(
-              onPressed: () async {
-                final inst = double.tryParse(instCtrl.text.replaceAll(',','.'));
-                final n    = int.tryParse(parcCtrl.text);
-                if (inst==null || n==null || n<1 || descCtrl.text.trim().isEmpty) return;
-                await DB.createInstallment(
-                  description: descCtrl.text.trim(),
-                  totalAmount: inst * n, nParcelas: n,
-                  startDate: dateCtrl.text.trim(),
-                  categoryId: selCat?.id,
-                );
-                Navigator.pop(ctx, true);
+              onPressed: saving ? null : () async {
+                final inst = parsePositiveAmount(instCtrl.text);
+                final n = int.tryParse(parcCtrl.text.trim());
+                final desc = descCtrl.text.trim();
+                if (inst == null || n == null || n < 1 || n > 120 || desc.isEmpty) {
+                  setSt(() => formError = 'Informe uma descrição, valor positivo e de 1 a 120 parcelas.');
+                  return;
+                }
+                setSt(() { saving = true; formError = null; });
+                try {
+                  await DB.createInstallment(
+                    description: desc, totalAmount: inst * n, nParcelas: n,
+                    startDate: dateCtrl.text.trim(), categoryId: selCat?.id,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } catch (_) {
+                  if (ctx.mounted) setSt(() {
+                    saving = false;
+                    formError = 'Não foi possível criar o parcelamento. Tente novamente.';
+                  });
+                }
               },
-              child: const Text('Lancar'),
+              child: Text(saving ? 'Salvando…' : 'Lançar'),
             )),
           ]),
         ),
@@ -331,8 +433,9 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                 return FutureBuilder<Map<String,double>>(
                   future: DB.getInstallmentPaidPending(inst.id),
                   builder: (_, snap) {
-                    final paid    = snap.data?['paid'] ?? 0;
-                    final pending = snap.data?['pending'] ?? 0;
+                    final busy = _busyInstallmentIds.contains(inst.id);
+                    final paid = snap.data?['paid'];
+                    final pending = snap.data?['pending'];
                     return Card(
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       child: Padding(
@@ -347,33 +450,31 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                           Text('${fmtCurrency(inst.totalAmount)} • ${inst.totalParcelas}x de ${fmtCurrency(inst.installmentAmount)}',
                               style: const TextStyle(fontSize: 12, color: kMuted)),
                           const SizedBox(height: 8),
-                          Row(children: [
-                            Expanded(child: _miniCard('Pago', paid, kGreen)),
-                            const SizedBox(width: 8),
-                            Expanded(child: _miniCard('Falta', pending, kOrange)),
-                          ]),
+                          if (snap.hasError)
+                            const Text('Não foi possível carregar as parcelas.', style: TextStyle(color: kRed))
+                          else if (paid != null && pending != null)
+                            Row(children: [
+                              Expanded(child: _miniCard('Anteriores', paid, kGreen)),
+                              Expanded(child: _miniCard('Hoje e futuras', pending, kOrange)),
+                            ])
+                          else
+                            const LinearProgressIndicator(),
                           const SizedBox(height: 10),
                           Row(children: [
                             Expanded(child: OutlinedButton(
-                              onPressed: () => _settle(inst),
+                              onPressed: busy || pending == null || pending <= 0 ? null : () => _settle(inst),
                               style: OutlinedButton.styleFrom(side: const BorderSide(color: kGreen), foregroundColor: kGreen),
                               child: const Text('Quitar'),
                             )),
                             const SizedBox(width: 8),
                             Expanded(child: OutlinedButton(
-                              onPressed: () => _editInstallment(inst),
+                              onPressed: busy ? null : () => _editInstallment(inst),
                               style: OutlinedButton.styleFrom(side: const BorderSide(color: kPurple), foregroundColor: kPurple),
                               child: const Text('Editar'),
                             )),
                             const SizedBox(width: 8),
                             Expanded(child: OutlinedButton(
-                              onPressed: () async {
-                                final ok = await confirmSheet(context,
-                                    title: 'Cancelar "${inst.description}"',
-                                    body: 'Remove TODAS as parcelas. Nao pode ser desfeito.',
-                                    confirmLabel: 'Cancelar tudo');
-                                if (ok == true) { await DB.cancelInstallment(inst.id); _load(); }
-                              },
+                              onPressed: busy ? null : () => _cancel(inst),
                               style: OutlinedButton.styleFrom(side: const BorderSide(color: kRed), foregroundColor: kRed),
                               child: const Text('Cancelar'),
                             )),

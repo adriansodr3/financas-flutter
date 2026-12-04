@@ -33,8 +33,11 @@ class DB {
     });
   }
 
-  static Future<void> deleteCategory(String id) async {
-    await _sb.from('categories').delete().eq('id', id).eq('user_id', uid);
+  /// Preserve historic classification by refusing to delete a used category.
+  static Future<bool> deleteCategory(String id) async {
+    final deleted = await _sb.rpc('delete_unused_finance_category',
+        params: {'p_id': id});
+    return deleted == true;
   }
 
   // ── Seed default categories on first login ────────────────
@@ -64,9 +67,10 @@ class DB {
       {'name': 'Outros', 'type': 'expense', 'icon': 'more_horiz', 'color': '#94a3b8'},
     ];
 
-    for (final d in defaults) {
-      await _sb.from('categories').insert({...d, 'user_id': uid});
-    }
+    await _sb.from('categories').upsert(
+      defaults.map((d) => {...d, 'user_id': user.id}).toList(),
+      onConflict: 'user_id,name,type', ignoreDuplicates: true,
+    );
   }
 
   // ── Transactions ──────────────────────────────────────────
@@ -165,12 +169,17 @@ class DB {
 
   static Future<List<Map<String, dynamic>>> getSummaryByCategory(
       int year, int month) async {
-    final txs = await getTransactions(year, month);
+    return summarizeTransactionsByCategory(await getTransactions(year, month));
+  }
+
+  static List<Map<String, dynamic>> summarizeTransactionsByCategory(
+      List<Transaction> txs) {
     final Map<String, Map<String, dynamic>> groups = {};
     for (final t in txs) {
       final key = '${t.categoryId ?? "none"}_${t.type}';
       if (!groups.containsKey(key)) {
         groups[key] = {
+          'category_id': t.categoryId,
           'name': t.categoryName ?? 'Sem categoria',
           'icon': t.categoryIcon ?? 'more_horiz',
           'type': t.type,
@@ -195,53 +204,16 @@ class DB {
     return (data as List).map((m) => FixedExpense.fromMap(m)).toList();
   }
 
-  static Future<void> materializeFixed(int year, int month) async {
-    final monthStr = '${year.toString().padLeft(4,'0')}-${month.toString().padLeft(2,'0')}';
-    final firstDay = '$monthStr-01';
-    final nm = month == 12 ? 1 : month + 1;
-    final ny = month == 12 ? year + 1 : year;
-    final nextDay = '${ny.toString().padLeft(4,"0")}-${nm.toString().padLeft(2,"0")}-01';
-
-    final fixed = await _sb
-        .from('fixed_expenses')
-        .select()
-        .eq('user_id', uid)
-        .eq('active', true)
-        .lte('valid_from', firstDay);
-
-    for (final fe in fixed as List) {
-      // Check skipped
-      final skipped = await _sb
-          .from('fixed_skipped')
-          .select('id')
-          .eq('user_id', uid)
-          .eq('fixed_expense_id', fe['id'])
-          .eq('month', monthStr)
-          .limit(1);
-      if ((skipped as List).isNotEmpty) continue;
-
-      // Check already materialized
-      final already = await _sb
-          .from('transactions')
-          .select('id')
-          .eq('user_id', uid)
-          .eq('is_fixed', true)
-          .eq('fixed_expense_id', fe['id'])
-          .gte('date', firstDay)
-          .lt('date', nextDay)
-          .limit(1);
-      if ((already as List).isNotEmpty) continue;
-
-      await _sb.from('transactions').insert({
-        'user_id': uid,
-        'category_id': fe['category_id'],
-        'type': fe['type'],
-        'amount': fe['amount'],
-        'description': fe['description'],
-        'date': firstDay,
-        'is_fixed': true,
-        'fixed_expense_id': fe['id'],
+  // An absent migration disables generation, not access to rows already saved.
+  static Future<bool> materializeFixed(int year, int month) async {
+    try {
+      await _sb.rpc('finops_materialize_fixed', params: {
+        'p_month': _financeIsoDate(DateTime(year, month, 1)),
       });
+      return true;
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202') return false;
+      rethrow;
     }
   }
 
@@ -253,16 +225,13 @@ class DB {
     String? validFrom,
     int? dueDay,
   }) async {
-    final now = DateTime.now();
-    final vf = validFrom ?? '${now.year}-${now.month.toString().padLeft(2, "0")}-01';
-    await _sb.from('fixed_expenses').insert({
-      'user_id': uid,
-      'category_id': categoryId,
-      'type': type,
-      'amount': amount,
-      'description': description,
-      'valid_from': vf,
-      if (dueDay != null) 'due_day': dueDay,
+    await _sb.rpc('finops_create_fixed', params: {
+      'p_type': type,
+      'p_amount': amount,
+      'p_description': description,
+      'p_category': categoryId,
+      'p_valid_from': validFrom ?? _financeIsoDate(DateTime(DateTime.now().year, DateTime.now().month, 1)),
+      'p_due_day': dueDay,
     });
   }
 
@@ -273,19 +242,16 @@ class DB {
 
   static Future<void> deleteFixedMonth(
       String txId, String fixedExpenseId, int year, int month) async {
-    final monthStr = '${year.toString().padLeft(4,'0')}-${month.toString().padLeft(2,'0')}';
-    // 1. Registrar skip (ignorar se ja existe)
-    try {
-      await _sb.from('fixed_skipped').insert({
-        'user_id': uid,
-        'fixed_expense_id': fixedExpenseId,
-        'month': monthStr,
-      });
-    } catch (_) {
-      // Ja existe — ok, continua
-    }
-    // 2. Deletar a transaction do mes
-    await _sb.from('transactions').delete().eq('id', txId).eq('user_id', uid);
+    await _sb.rpc('finops_fixed_occurrence_action', params: {
+      'p_id': txId,
+      'p_fixed_id': fixedExpenseId,
+      'p_action': 'delete',
+      'p_expected_date': null,
+      'p_date': null,
+      'p_amount': null,
+      'p_description': null,
+      'p_category': null,
+    });
   }
 
   static Future<void> editFixedMonth({
@@ -299,25 +265,16 @@ class DB {
     String? categoryId,
     required String type,
   }) async {
-    final monthStr = '${year.toString().padLeft(4, "0")}-${month.toString().padLeft(2, "0")}';
-    // Registrar skip (ignorar se ja existe)
-    try {
-      await _sb.from('fixed_skipped').insert({
-        'user_id': uid,
-        'fixed_expense_id': fixedExpenseId,
-        'month': monthStr,
-      });
-    } catch (_) {}
-    // Deletar a transaction fixa do mes
-    await _sb.from('transactions').delete().eq('id', txId).eq('user_id', uid);
-    // Criar novo lancamento avulso com os valores editados
-    await createTransaction(
-      type: type,
-      amount: amount,
-      description: description,
-      date: date,
-      categoryId: categoryId,
-    );
+    await _sb.rpc('finops_fixed_occurrence_action', params: {
+      'p_id': txId,
+      'p_fixed_id': fixedExpenseId,
+      'p_action': 'edit',
+      'p_expected_date': null,
+      'p_date': date,
+      'p_amount': amount,
+      'p_description': description,
+      'p_category': categoryId,
+    });
   }
 
   // ── Installments ──────────────────────────────────────────
@@ -360,7 +317,10 @@ class DB {
         .select('*, categories(name, icon)')
         .eq('user_id', uid)
         .order('start_date', ascending: false);
-    return (data as List).map((m) => Installment.fromMap(m)).toList();
+    return (data as List)
+        .where((m) => m['closed_at'] == null)
+        .map((m) => Installment.fromMap(m))
+        .toList();
   }
 
   static Future<List<Transaction>> getInstallmentParcelas(String instId) async {
@@ -380,48 +340,20 @@ class DB {
     required String startDate,
     String? categoryId,
   }) async {
-    // instAmt = valor exato por parcela (totalAmount já vem como instValor * n)
-    final instAmt = double.parse((totalAmount / nParcelas).toStringAsFixed(2));
-
-    final inst = await _sb.from('installments').insert({
-      'user_id': uid,
-      'category_id': categoryId,
-      'description': description,
-      'total_amount': totalAmount,
-      'installment_amount': instAmt,
-      'total_parcelas': nParcelas,
-      'start_date': startDate,
-    }).select().single();
-
-    final instId = inst['id'] as String;
-    var dt = DateTime.parse(startDate.length == 7 ? '$startDate-01' : startDate);
-    final day = dt.day; // preserva o dia original (ex: 10)
-
-    for (int i = 0; i < nParcelas; i++) {
-      // usa o dia original em cada parcela, respeitando o último dia do mês
-      final lastDay = DateTime(dt.year, dt.month + 1, 0).day;
-      final d = day > lastDay ? lastDay : day;
-      final dateStr =
-          '${dt.year}-${dt.month.toString().padLeft(2,'0')}-${d.toString().padLeft(2,'0')}';
-      await _sb.from('transactions').insert({
-        'user_id': uid,
-        'category_id': categoryId,
-        'type': 'expense',
-        'amount': instAmt,
-        'description': '$description (${i + 1}/$nParcelas)',
-        'date': dateStr,
-        'installment_id': instId,
-        'installment_number': i + 1,
-      });
-      dt = DateTime(dt.year, dt.month + 1, 1);
-    }
+    await _sb.rpc('finops_create_installment', params: {
+      'p_description': description,
+      'p_amount': totalAmount / nParcelas,
+      'p_count': nParcelas,
+      'p_start': startDate,
+      'p_category': categoryId,
+    });
   }
 
   static Future<Map<String, double>> getInstallmentPaidPending(
       String instId) async {
     final parcelas = await getInstallmentParcelas(instId);
     final now = DateTime.now();
-    final cutoff = DateTime(now.year, now.month, 1);
+    final cutoff = DateTime(now.year, now.month, now.day);
     double paid = 0, pending = 0;
     for (final p in parcelas) {
       final d = DateTime.parse(p.date);
@@ -431,32 +363,21 @@ class DB {
         pending += p.amount;
       }
     }
-    return {'paid': paid, 'pending': pending};
+    return {'paid': paid, 'pending': double.parse(pending.toStringAsFixed(2))};
   }
 
-  static Future<double> settleInstallment(Installment inst) async {
-    final parcelas = await getInstallmentParcelas(inst.id);
-    final total = parcelas.fold(0.0, (s, p) => s + p.amount);
-    // Delete all parcelas
-    await _sb
-        .from('transactions')
-        .delete()
-        .eq('installment_id', inst.id)
-        .eq('user_id', uid);
-    // Delete installment record
-    await _sb.from('installments').delete().eq('id', inst.id).eq('user_id', uid);
-    // Create single expense
-    final today = DateTime.now();
-    final dateStr =
-        '${today.year}-${today.month.toString().padLeft(2,'0')}-${today.day.toString().padLeft(2,'0')}';
-    await createTransaction(
-      type: 'expense',
-      amount: total,
-      description: 'Quitacao: ${inst.description}',
-      date: dateStr,
-      categoryId: inst.categoryId,
-    );
-    return total;
+  static Future<double> settleInstallment(
+    Installment inst, {
+    required double expectedAmount,
+    required String confirmedDate,
+  }) async {
+    final result = await _sb.rpc('finops_close_installment', params: {
+      'p_id': inst.id,
+      'p_mode': 'settle',
+      'p_on': confirmedDate,
+      'p_expected': expectedAmount,
+    });
+    return (result as num).toDouble();
   }
 
   static Future<void> editInstallment({
@@ -494,100 +415,43 @@ class DB {
   }
 
   static Future<void> cancelInstallment(String instId) async {
-    await _sb
-        .from('transactions')
-        .delete()
-        .eq('installment_id', instId)
-        .eq('user_id', uid);
-    await _sb
-        .from('installments')
-        .delete()
-        .eq('id', instId)
-        .eq('user_id', uid);
+    await _sb.rpc('finops_close_installment', params: {
+      'p_id': instId,
+      'p_mode': 'cancel',
+      'p_on': _financeIsoDate(DateTime.now()),
+      'p_expected': null,
+    });
   }
 
   // ── Investments ──────────────────────────────────────────
 
-  static Future<void> createInvestmentsTableIfNeeded() async {
-    // Tabela criada via SQL no Supabase — verificar existência tentando query
-    try {
-      await _sb.from('investments').select('id').limit(1);
-    } catch (_) {}
-  }
-
   static Future<List<Map<String, dynamic>>> getInvestments() async {
-    try {
-      final data = await _sb
-          .from('investments')
-          .select()
-          .eq('user_id', uid)
-          .order('created_at', ascending: false);
-      return List<Map<String, dynamic>>.from(data as List);
-    } catch (_) { return []; }
+    final data = await _sb
+        .from('investments')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false);
+    return List<Map<String, dynamic>>.from(data as List);
   }
 
   static Future<void> createInvestment({
     required String name,
     required double amount,
-    required String type, // 'aporte' | 'resgate' | 'rendimento'
+    required String type,
     required String date,
     String? notes,
   }) async {
-    await _sb.from('investments').insert({
-      'user_id': uid,
-      'name': name,
-      'amount': amount,
-      'type': type,
-      'date': date,
-      'notes': notes,
+    await _sb.rpc('create_investment_with_transaction', params: {
+      'p_name': name,
+      'p_amount': amount,
+      'p_type': type,
+      'p_date': date,
+      'p_notes': notes,
     });
-    // Debitar do saldo como despesa
-    if (type == 'aporte') {
-      await createTransaction(
-        type: 'expense',
-        amount: amount,
-        description: 'Investimento: $name',
-        date: date,
-        categoryId: null,
-      );
-    } else if (type == 'resgate') {
-      await createTransaction(
-        type: 'income',
-        amount: amount,
-        description: 'Resgate: $name',
-        date: date,
-        categoryId: null,
-      );
-    }
   }
 
   static Future<void> deleteInvestment(String id) async {
-    // Buscar os dados do investimento antes de deletar
-    final rows = await _sb.from('investments')
-        .select('name, type, date')
-        .eq('id', id).eq('user_id', uid);
-    if ((rows as List).isNotEmpty) {
-      final inv = rows.first;
-      final name = inv['name'] as String;
-      final type = inv['type'] as String;
-      final date = inv['date'] as String;
-      // Deletar a transaction correspondente gerada automaticamente
-      if (type == 'aporte') {
-        await _sb.from('transactions').delete()
-            .eq('user_id', uid)
-            .eq('type', 'expense')
-            .eq('date', date)
-            .eq('description', 'Investimento: $name');
-      } else if (type == 'resgate') {
-        await _sb.from('transactions').delete()
-            .eq('user_id', uid)
-            .eq('type', 'income')
-            .eq('date', date)
-            .eq('description', 'Resgate: $name');
-      }
-    }
-    // Deletar o investimento
-    await _sb.from('investments').delete().eq('id', id).eq('user_id', uid);
+    await _sb.rpc('delete_investment_with_transaction', params: {'p_id': id});
   }
 
   // ── Advance payment (adiantar para mês atual) ─────────────
@@ -595,11 +459,32 @@ class DB {
   static Future<void> advanceTransaction({
     required String txId,
     required String newDate,
+    String? fixedExpenseId,
+    String? originalDate,
   }) async {
+    if (fixedExpenseId != null) {
+      await _sb.rpc('finops_fixed_occurrence_action', params: {
+        'p_id': txId,
+        'p_fixed_id': fixedExpenseId,
+        'p_action': 'advance',
+        'p_expected_date': originalDate,
+        'p_date': newDate,
+        'p_amount': null,
+        'p_description': null,
+        'p_category': null,
+      });
+      return;
+    }
     await _sb.from('transactions')
         .update({'date': newDate})
         .eq('id', txId)
         .eq('user_id', uid);
+  }
+
+  static String _financeIsoDate(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
   }
 
   // ── Edit fixed forward (mês atual em diante) ─────────────
@@ -613,26 +498,15 @@ class DB {
     required int fromMonth,
     int? dueDay,
   }) async {
-    // Desativar o fixo atual
-    await _sb.from('fixed_expenses')
-        .update({'active': false})
-        .eq('id', fixedId).eq('user_id', uid);
-    // Criar novo fixo com valid_from = mês atual
-    final validFrom = '${fromYear.toString().padLeft(4,'0')}-${fromMonth.toString().padLeft(2,'0')}-01';
-    await _sb.from('fixed_expenses').insert({
-      'user_id': uid,
-      'category_id': categoryId,
-      'type': 'expense',
-      'amount': amount,
-      'description': description,
-      'valid_from': validFrom,
-      if (dueDay != null) 'due_day': dueDay,
+    await _sb.rpc('finops_change_fixed', params: {
+      'p_id': fixedId,
+      'p_from_month': _financeIsoDate(DateTime(fromYear, fromMonth, 1)),
+      'p_deactivate': false,
+      'p_description': description,
+      'p_amount': amount,
+      'p_category': categoryId,
+      'p_due_day': dueDay,
     });
-    // Deletar instâncias futuras do fixo antigo (mês atual em diante)
-    await _sb.from('transactions').delete()
-        .eq('fixed_expense_id', fixedId)
-        .eq('user_id', uid)
-        .gte('date', validFrom);
   }
 
   // ── Deactivate fixed forward (mantém meses passados) ─────
@@ -642,16 +516,15 @@ class DB {
     required int fromYear,
     required int fromMonth,
   }) async {
-    final validFrom = '${fromYear.toString().padLeft(4,'0')}-${fromMonth.toString().padLeft(2,'0')}-01';
-    // Desativar o fixo
-    await _sb.from('fixed_expenses')
-        .update({'active': false})
-        .eq('id', fixedId).eq('user_id', uid);
-    // Deletar instâncias a partir do mês atual
-    await _sb.from('transactions').delete()
-        .eq('fixed_expense_id', fixedId)
-        .eq('user_id', uid)
-        .gte('date', validFrom);
+    await _sb.rpc('finops_change_fixed', params: {
+      'p_id': fixedId,
+      'p_from_month': _financeIsoDate(DateTime(fromYear, fromMonth, 1)),
+      'p_deactivate': true,
+      'p_description': null,
+      'p_amount': null,
+      'p_category': null,
+      'p_due_day': null,
+    });
   }
 
   // ── Update installment all months ────────────────────────
@@ -664,48 +537,30 @@ class DB {
     required String startDate,
     String? categoryId,
   }) async {
-    // Deletar todas as parcelas antigas
-    await _sb.from('transactions')
-        .delete()
-        .eq('installment_id', instId)
-        .eq('user_id', uid);
-    // Atualizar registro principal
-    final totalAmount = newAmount * newParcelas;
-    await _sb.from('installments').update({
-      'description': description,
-      'installment_amount': newAmount,
-      'total_amount': totalAmount,
-      'total_parcelas': newParcelas,
-      'start_date': startDate,
-      'category_id': categoryId,
-    }).eq('id', instId).eq('user_id', uid);
-    // Recriar parcelas com novos valores
-    var dt = DateTime.parse(startDate.length == 7 ? '$startDate-01' : startDate);
-    for (int i = 0; i < newParcelas; i++) {
-      final dateStr = '${dt.year}-${dt.month.toString().padLeft(2,"0")}-01';
-      await _sb.from('transactions').insert({
-        'user_id': uid,
-        'category_id': categoryId,
-        'type': 'expense',
-        'amount': newAmount,
-        'description': '$description (${i+1}/$newParcelas)',
-        'date': dateStr,
-        'installment_id': instId,
-        'installment_number': i + 1,
-      });
-      dt = DateTime(dt.year, dt.month + 1, 1);
-    }
+    await _sb.rpc('finops_modify_installment', params: {
+      'p_id': instId,
+      'p_description': description,
+      'p_amount': newAmount,
+      'p_count': newParcelas,
+      'p_start': startDate,
+      'p_category': categoryId,
+      'p_from': _financeIsoDate(DateTime.now()),
+    });
   }
 
   // ── Avatar ───────────────────────────────────────────────
 
   static Future<String?> getAvatarUrl() async {
-    try {
-      final path = '${uid}/avatar.jpg';
-      final url = _sb.storage.from('avatars').getPublicUrl(path);
-      // Adicionar cache buster para forçar reload
-      return '$url?t=${DateTime.now().millisecondsSinceEpoch}';
-    } catch (_) { return null; }
+    final userId = uid;
+    final bucket = _sb.storage.from('avatars');
+    final objects = await bucket.list(path: userId);
+    if (!objects.any((object) => object.name == 'avatar.jpg')) return null;
+    final url = bucket.getPublicUrl('$userId/avatar.jpg');
+    return '$url?t=${DateTime.now().millisecondsSinceEpoch}';
+  }
+
+  static Future<void> removeAvatar() async {
+    await _sb.storage.from('avatars').remove(['${uid}/avatar.jpg']);
   }
 
   static Future<String?> uploadAvatar(List<int> bytes, String mimeType) async {
@@ -714,7 +569,7 @@ class DB {
       await _sb.storage.from('avatars').uploadBinary(
         path, Uint8List.fromList(bytes),
         fileOptions: FileOptions(contentType: mimeType, upsert: true));
-      return _sb.storage.from('avatars').getPublicUrl(path);
+      return await getAvatarUrl();
     } catch (e) {
       throw Exception('Erro ao enviar foto: $e');
     }
@@ -723,16 +578,7 @@ class DB {
   // ── Reset all user data ───────────────────────────────────
 
   static Future<void> resetAllData() async {
-    final id = uid;
-    // Apaga na ordem correta para respeitar FK
-    await _sb.from('installments').delete().eq('user_id', id);
-    await _sb.from('fixed_skipped').delete().eq('user_id', id);
-    await _sb.from('fixed_expenses').delete().eq('user_id', id);
-    await _sb.from('transactions').delete().eq('user_id', id);
-    await _sb.from('investments').delete().eq('user_id', id);
-    await _sb.from('categories').delete().eq('user_id', id);
-    // Recria categorias padrão
-    await seedDefaultCategories();
+    await _sb.rpc('reset_all_finance_data');
   }
 
   // ── Reports helpers ──────────────────────────────────────
@@ -872,6 +718,7 @@ class DB {
       if (!groups.containsKey(key)) {
         final cat = r['categories'] as Map?;
         groups[key] = {
+          'category_id': catId,
           'name': cat?['name'] ?? 'Sem categoria',
           'icon': cat?['icon'] ?? 'more_horiz',
           'type': type,
@@ -954,10 +801,12 @@ class DB {
         .eq('endpoint', endpoint);
   }
 
-  static Future<bool> hasPushSubscription() async {
+  static Future<bool> hasPushSubscription({String? endpoint}) async {
+    if (endpoint == null || endpoint.isEmpty) return false;
     final data = await _sb.from('push_subscriptions')
         .select('id')
         .eq('user_id', uid)
+        .eq('endpoint', endpoint)
         .limit(1);
     return (data as List).isNotEmpty;
   }

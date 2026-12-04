@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/db.dart';
 import '../theme.dart';
+import '../utils/amount_input.dart';
 import '../widgets/category_picker.dart';
 
 class TxFormSheet extends StatefulWidget {
@@ -17,7 +18,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
   final _amtCtrl  = TextEditingController();
   final _descCtrl = TextEditingController();
   final _dateCtrl = TextEditingController();
-  Category? _selCat;
+  String? _categoryId;
   bool _loading = false;
 
   bool get _isEdit => widget.tx != null;
@@ -30,6 +31,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
       _amtCtrl.text  = tx.amount.toStringAsFixed(2);
       _descCtrl.text = tx.description ?? '';
       _dateCtrl.text = tx.date;
+      _categoryId = tx.categoryId;
     } else {
       _dateCtrl.text = '${widget.year}-${widget.month.toString().padLeft(2,'0')}-01';
     }
@@ -54,15 +56,15 @@ class _TxFormSheetState extends State<TxFormSheet> {
         child: child!,
       ),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       _dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';
     }
   }
 
   Future<void> _save() async {
-    final amt = double.tryParse(_amtCtrl.text.replaceAll(',', '.'));
-    if (amt == null || amt <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Valor invalido')));
+    final amt = parsePositiveAmount(_amtCtrl.text);
+    if (amt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um valor positivo válido, como 1.234,56.')));
       return;
     }
     setState(() => _loading = true);
@@ -74,21 +76,25 @@ class _TxFormSheetState extends State<TxFormSheet> {
             txId: tx.id, fixedExpenseId: tx.fixedExpenseId!,
             year: widget.year, month: widget.month,
             amount: amt, description: _descCtrl.text.trim(),
-            date: _dateCtrl.text.trim(), categoryId: _selCat?.id, type: widget.type);
+            date: _dateCtrl.text.trim(), categoryId: _categoryId, type: widget.type);
         } else {
           await DB.updateTransaction(
             id: tx.id, amount: amt, description: _descCtrl.text.trim(),
-            date: _dateCtrl.text.trim(), categoryId: _selCat?.id);
+            date: _dateCtrl.text.trim(), categoryId: _categoryId);
         }
       } else {
         await DB.createTransaction(
           type: widget.type, amount: amt,
           description: _descCtrl.text.trim(),
-          date: _dateCtrl.text.trim(), categoryId: _selCat?.id);
+          date: _dateCtrl.text.trim(), categoryId: _categoryId);
       }
       if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Não foi possível salvar. Nenhuma confirmação foi recebida.'),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -143,8 +149,9 @@ class _TxFormSheetState extends State<TxFormSheet> {
             const SizedBox(height: 16),
             CategorySelector(
               type: widget.type,
-              onChanged: (c) => _selCat = c,
-              initial: null,
+              onChanged: (c) => _categoryId = c?.id,
+              initialId: widget.tx?.categoryId,
+              autoSelectFirst: !_isEdit,
             ),
             const SizedBox(height: 20),
             SizedBox(

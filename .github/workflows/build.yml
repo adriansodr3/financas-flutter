@@ -4,9 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_target:
+        description: Destino da execução
+        type: choice
+        options:
+          - web-and-android
+          - supabase-check
+          - supabase-deploy
+        default: web-and-android
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target == 'web-and-android' }}
     runs-on: ubuntu-22.04
 
     steps:
@@ -115,10 +125,10 @@ jobs:
           PYEOF
 
       - name: Build APK release
-        run: flutter build apk --release --split-per-abi --dart-define=SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: flutter build apk --release --split-per-abi
 
       - name: Build APK universal
-        run: flutter build apk --release --dart-define=SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: flutter build apk --release
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -130,6 +140,7 @@ jobs:
           retention-days: 30
 
   build-web:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target == 'web-and-android' }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -208,7 +219,7 @@ jobs:
           PYEOF
 
       - name: Build Web
-        run: flutter build web --release --base-href "/financas-flutter/" --dart-define=SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }} --dart-define=VAPID_PUBLIC_KEY=${{ secrets.VAPID_PUBLIC_KEY }}
+        run: flutter build web --release --base-href "/financas-flutter/" --dart-define=VAPID_PUBLIC_KEY=${{ secrets.VAPID_PUBLIC_KEY }}
 
       - name: Injetar Push Notifications no service worker e index.html
         run: |
@@ -284,13 +295,20 @@ jobs:
                   '      });\n'
                   '    });\n'
                   '  };\n'
+                  '  window.getPushSubscriptionEndpoint = function(onDone) {\n'
+                  '    if (!navigator.serviceWorker) return onDone(null);\n'
+                  '    navigator.serviceWorker.ready.then(function(reg) {\n'
+                  '      return reg.pushManager.getSubscription();\n'
+                  '    }).then(function(sub) { onDone(sub ? sub.endpoint : null); })\n'
+                  '      .catch(function() { onDone(null); });\n'
+                  '  };\n'
                   '  window.unsubscribeFromPush = function(onDone) {\n'
                   '    if (!navigator.serviceWorker) return onDone(null);\n'
                   '    navigator.serviceWorker.ready.then(function(reg) {\n'
                   '      reg.pushManager.getSubscription().then(function(sub) {\n'
                   '        if (!sub) return onDone(null);\n'
                   '        var ep = sub.endpoint;\n'
-                  '        sub.unsubscribe().then(function() { onDone(ep); }).catch(function() { onDone(null); });\n'
+                  '        sub.unsubscribe().then(function(ok) { onDone(ok ? ep : null); }).catch(function() { onDone(null); });\n'
                   '      });\n'
                   '    });\n'
                   '  };\n'
@@ -310,8 +328,13 @@ jobs:
           publish_branch: gh-pages
 
   deploy-functions:
-    # Permite publicar apenas o frontend sem redeploy das Edge Functions.
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[frontend-only]') }}
+    # Alterações no backend são liberadas separadamente do GitHub Pages.
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.release_target == 'supabase-check' || inputs.release_target == 'supabase-deploy') }}
+    concurrency:
+      group: financas-supabase-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -322,7 +345,19 @@ jobs:
         with:
           version: 2.26.0
 
+      - name: Validar o projeto de produção sem gravar dados
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 .github/scripts/release_supabase.py check
+
+      - name: Aplicar migrações aprovadas em uma transação
+        if: ${{ inputs.release_target == 'supabase-deploy' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 .github/scripts/release_supabase.py apply
+
       - name: Deploy Edge Functions
+        if: ${{ inputs.release_target == 'supabase-deploy' }}
         run: |
           supabase functions deploy admin-users --project-ref cogmxnspkpqycygqlvwu --no-verify-jwt
           supabase functions deploy send-due-alerts --project-ref cogmxnspkpqycygqlvwu --no-verify-jwt

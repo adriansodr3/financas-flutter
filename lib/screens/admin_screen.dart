@@ -216,7 +216,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     try {
       await _call({'action': 'reset-password', 'email': email});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Email enviado para $email')));
+        SnackBar(content: Text('Recuperação solicitada para $email.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erro: $e'), backgroundColor: kRed));
@@ -505,18 +505,22 @@ class AdminStatsScreen extends StatefulWidget {
 class _AdminStatsScreenState extends State<AdminStatsScreen> {
   Map<String, dynamic>? _data;
   bool _loading = true;
+  String? _error;
   final _sb = Supabase.instance.client;
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     try {
       final results = await Future.wait([
         _sb.functions.invoke('admin-users', body: {'action': 'list'}),
         _sb.functions.invoke('admin-users', body: {'action': 'db-stats'}),
       ]);
+      if (results.any((response) => response.status != 200)) {
+        throw StateError('Falha ao consultar as estatísticas.');
+      }
       final users  = (results[0].data?['users'] as List? ?? []);
       final stats  = results[1].data as Map? ?? {};
       final counts = stats['counts'] as Map? ?? {};
@@ -525,14 +529,14 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
           'total_users': users.length,
           'total_transactions': counts['transactions'] ?? 0,
           'total_categories': counts['categories'] ?? 0,
-          'total_fixed': counts['fixed_expenses'] ?? 0,
+          'total_fixed': counts['active_fixed_expenses'] ?? '—',
           'total_installments': counts['installments'] ?? 0,
           'total_investments': counts['investments'] ?? 0,
         };
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _loading = false; _error = 'Não foi possível carregar as estatísticas.'; });
     }
   }
 
@@ -547,7 +551,12 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       ),
       body: _loading
         ? const Center(child: CircularProgressIndicator(color: kOrange))
-        : RefreshIndicator(
+        : _error != null || _data == null
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(_error ?? 'Estatísticas indisponíveis.'),
+              TextButton(onPressed: _load, child: const Text('Tentar novamente')),
+            ]))
+          : RefreshIndicator(
             onRefresh: _load, color: kOrange,
             child: ListView(padding: const EdgeInsets.all(16), children: [
               _statCard('Usuários cadastrados', '${_data!['total_users']}',
@@ -598,6 +607,7 @@ class AdminPendingScreen extends StatefulWidget {
 class _AdminPendingScreenState extends State<AdminPendingScreen> {
   List<Map<String, dynamic>> _pending = [];
   bool _loading = true;
+  String? _error;
   final _sb = Supabase.instance.client;
 
   @override
@@ -610,7 +620,7 @@ class _AdminPendingScreenState extends State<AdminPendingScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     try {
       final data = await _call({'action': 'pending-users'});
       if (mounted) setState(() {
@@ -618,7 +628,7 @@ class _AdminPendingScreenState extends State<AdminPendingScreen> {
         _loading = false;
       });
     } catch (e) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _loading = false; _error = 'Não foi possível consultar os cadastros.'; });
     }
   }
 
@@ -678,7 +688,12 @@ class _AdminPendingScreenState extends State<AdminPendingScreen> {
       ),
       body: _loading
         ? const Center(child: CircularProgressIndicator(color: kRed))
-        : _pending.isEmpty
+        : _error != null
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(_error!),
+              TextButton(onPressed: _load, child: const Text('Tentar novamente')),
+            ]))
+          : _pending.isEmpty
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: const [
               Icon(Icons.check_circle_outline, color: kGreen, size: 56),
               SizedBox(height: 12),
