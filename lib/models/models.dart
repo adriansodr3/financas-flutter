@@ -173,6 +173,82 @@ class FixedExpense {
   }
 }
 
+// ── Receivable ────────────────────────────────────────────
+
+class Receivable {
+  final String id;
+  final String userId;
+  final String type; // income | expense
+  final double amount;
+  final String description;
+  final String? personName;
+  final String dueDate;      // ISO date yyyy-MM-dd
+  final String? actualDate;  // ISO date — só depois da baixa
+  final String status;       // open | settled
+  final String? categoryId;
+  final String? categoryName;
+  final String? categoryIcon;
+  final String? transactionId;
+  final String createdAt;
+
+  const Receivable({
+    required this.id,
+    required this.userId,
+    required this.type,
+    required this.amount,
+    required this.description,
+    this.personName,
+    required this.dueDate,
+    this.actualDate,
+    required this.status,
+    this.categoryId,
+    this.categoryName,
+    this.categoryIcon,
+    this.transactionId,
+    required this.createdAt,
+  });
+
+  factory Receivable.fromMap(Map<String, dynamic> m) => Receivable(
+        id: m['id'] as String,
+        userId: m['user_id'] as String,
+        type: m['type'] as String,
+        amount: (m['amount'] as num).toDouble(),
+        description: m['description'] as String,
+        personName: m['person_name'] as String?,
+        dueDate: m['due_date'] as String,
+        actualDate: m['actual_date'] as String?,
+        status: m['status'] as String,
+        categoryId: m['category_id'] as String?,
+        categoryName: m['categories'] != null
+            ? (m['categories'] as Map)['name'] as String?
+            : null,
+        categoryIcon: m['categories'] != null
+            ? (m['categories'] as Map)['icon'] as String?
+            : null,
+        transactionId: m['transaction_id'] as String?,
+        createdAt: m['created_at'] as String,
+      );
+
+  bool get isOpen     => status == 'open';
+  bool get isSettled  => status == 'settled';
+  bool get isIncome   => type == 'income';
+  bool get isExpense  => type == 'expense';
+
+  /// Dias até o vencimento (negativo = vencido; null = impossível)
+  int get daysUntilDue {
+    try {
+      final due   = DateTime.parse(dueDate);
+      final today = DateTime.now();
+      final todayMidnight = DateTime(today.year, today.month, today.day);
+      return due.difference(todayMidnight).inDays;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  bool get isOverdue => isOpen && daysUntilDue < 0;
+}
+
 // ── Installment ───────────────────────────────────────────
 
 class Installment {

@@ -788,6 +788,89 @@ class DB {
     }).toList();
   }
 
+  // ── Receivables ──────────────────────────────────────────
+
+  static Future<List<Receivable>> getReceivables({
+    String? type,   // 'income' | 'expense' | null = todos
+    String? status, // 'open' | 'settled' | null = todos
+  }) async {
+    var q = _sb
+        .from('receivables')
+        .select('*, categories(name, icon)')
+        .eq('user_id', uid);
+    if (type != null)   q = q.eq('type', type);
+    if (status != null) q = q.eq('status', status);
+    final data = await q
+        .order('due_date', ascending: true)
+        .order('created_at', ascending: false);
+    return (data as List).map((m) => Receivable.fromMap(m)).toList();
+  }
+
+  static Future<void> createReceivable({
+    required String type,
+    required double amount,
+    required String description,
+    required String dueDate,
+    String? personName,
+    String? categoryId,
+  }) async {
+    await _sb.from('receivables').insert({
+      'user_id':     uid,
+      'type':        type,
+      'amount':      amount,
+      'description': description,
+      'due_date':    dueDate,
+      'person_name': personName,
+      'category_id': categoryId,
+    });
+  }
+
+  static Future<void> updateReceivable({
+    required String id,
+    required String type,
+    required double amount,
+    required String description,
+    required String dueDate,
+    String? personName,
+    String? categoryId,
+  }) async {
+    await _sb.from('receivables').update({
+      'type':        type,
+      'amount':      amount,
+      'description': description,
+      'due_date':    dueDate,
+      'person_name': personName,
+      'category_id': categoryId,
+    }).eq('id', id).eq('user_id', uid);
+  }
+
+  static Future<void> deleteReceivable(String id) async {
+    await _sb.from('receivables')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', uid)
+        .eq('status', 'open');
+  }
+
+  /// Baixa o item e cria o lançamento atomicamente.
+  /// Retorna o id do lançamento criado.
+  static Future<String> settleReceivable(String id, String actualDate) async {
+    final result = await _sb.rpc('finops_settle_receivable', params: {
+      'p_id':          id,
+      'p_actual_date': actualDate,
+    });
+    return result as String;
+  }
+
+  /// Reverte a baixa.
+  /// Retorna: 'ok' | 'tx_modified' | 'tx_missing_ok'
+  static Future<String> unsettleReceivable(String id) async {
+    final result = await _sb.rpc('finops_unsettle_receivable', params: {
+      'p_id': id,
+    });
+    return result as String;
+  }
+
   // ── Push Subscriptions ───────────────────────────────────
 
   static Future<void> savePushSubscription({

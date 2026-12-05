@@ -14,6 +14,7 @@ import 'screens/other_screens.dart';
 import 'screens/extra_screens.dart';
 import 'screens/fixed_screen.dart';
 import 'screens/investments_screen.dart';
+import 'screens/receivables_screen.dart';
 
 const _supabaseUrl = 'https://cogmxnspkpqycygqlvwu.supabase.co';
 const _supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNvZ214bnNwa3BxeWN5Z3Fsdnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5NzkzMjQsImV4cCI6MjA5MjU1NTMyNH0.fNSglyjQMvoCrPJCQZHIIuBguwsJwPE3DL3wO676aD8';
@@ -221,14 +222,15 @@ class _MainShell extends StatefulWidget {
 class _MainShellState extends State<_MainShell> {
   int _idx = 0;
 
-  final _dashKey   = GlobalKey<DashboardScreenState>();
-  final _txKey     = GlobalKey<TransactionsScreenState>();
-  final _instKey   = GlobalKey<InstallmentsScreenState>();
-  final _fixedKey  = GlobalKey<FixedScreenState>();
-  final _repKey    = GlobalKey<ReportsScreenState>();
-  final _catKey    = GlobalKey<CategoriesScreenState>();
-  final _investKey = GlobalKey<InvestmentsScreenState>();
-  final _profKey   = GlobalKey<ProfileScreenState>();
+  final _dashKey    = GlobalKey<DashboardScreenState>();
+  final _txKey      = GlobalKey<TransactionsScreenState>();
+  final _instKey    = GlobalKey<InstallmentsScreenState>();
+  final _fixedKey   = GlobalKey<FixedScreenState>();
+  final _recKey     = GlobalKey<ReceivablesScreenState>();
+  final _repKey     = GlobalKey<ReportsScreenState>();
+  final _catKey     = GlobalKey<CategoriesScreenState>();
+  final _investKey  = GlobalKey<InvestmentsScreenState>();
+  final _profKey    = GlobalKey<ProfileScreenState>();
 
   void _onTabChange(int i) {
     setState(() => _idx = i);
@@ -238,10 +240,11 @@ class _MainShellState extends State<_MainShell> {
         case 1: _txKey.currentState?.load(); break;
         case 2: _instKey.currentState?.load(); break;
         case 3: _fixedKey.currentState?.load(); break;
-        case 4: _repKey.currentState?.load(); break;
-        case 5: _catKey.currentState?.load(); break;
-        case 6: _investKey.currentState?.load(); break;
-        case 7: _profKey.currentState?.refresh(); break;
+        case 4: _recKey.currentState?.load(); break;
+        case 5: _repKey.currentState?.load(); break;
+        case 6: _catKey.currentState?.load(); break;
+        case 7: _investKey.currentState?.load(); break;
+        case 8: _profKey.currentState?.refresh(); break;
       }
     });
   }
@@ -253,6 +256,7 @@ class _MainShellState extends State<_MainShell> {
       TransactionsScreen(key: _txKey),
       InstallmentsScreen(key: _instKey),
       FixedScreen(key: _fixedKey),
+      ReceivablesScreen(key: _recKey),
       ReportsScreen(key: _repKey),
       CategoriesScreen(key: _catKey),
       InvestmentsScreen(key: _investKey),
@@ -269,14 +273,15 @@ class _MainShellState extends State<_MainShell> {
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
         height: 68,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined),        selectedIcon: Icon(Icons.home),         label: 'Inicio'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Lancamentos'),
-          NavigationDestination(icon: Icon(Icons.credit_card_outlined),  selectedIcon: Icon(Icons.credit_card),  label: 'Parcelas'),
-          NavigationDestination(icon: Icon(Icons.push_pin_outlined),     selectedIcon: Icon(Icons.push_pin),     label: 'Fixos'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined),    selectedIcon: Icon(Icons.bar_chart),    label: 'Relatorios'),
-          NavigationDestination(icon: Icon(Icons.label_outline),         selectedIcon: Icon(Icons.label),        label: 'Categorias'),
-          NavigationDestination(icon: Icon(Icons.savings_outlined),      selectedIcon: Icon(Icons.savings),      label: 'Investimentos'),
-          NavigationDestination(icon: Icon(Icons.person_outline),        selectedIcon: Icon(Icons.person),       label: 'Perfil'),
+          NavigationDestination(icon: Icon(Icons.home_outlined),           selectedIcon: Icon(Icons.home),              label: 'Inicio'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined),   selectedIcon: Icon(Icons.receipt_long),      label: 'Lancamentos'),
+          NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Parcelas'),
+          NavigationDestination(icon: Icon(Icons.push_pin_outlined),       selectedIcon: Icon(Icons.push_pin),          label: 'Fixos'),
+          NavigationDestination(icon: Icon(Icons.swap_horiz_outlined),     selectedIcon: Icon(Icons.swap_horiz),        label: 'A receber'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined),      selectedIcon: Icon(Icons.bar_chart),         label: 'Relatorios'),
+          NavigationDestination(icon: Icon(Icons.label_outline),           selectedIcon: Icon(Icons.label),             label: 'Categorias'),
+          NavigationDestination(icon: Icon(Icons.savings_outlined),        selectedIcon: Icon(Icons.savings),           label: 'Investimentos'),
+          NavigationDestination(icon: Icon(Icons.person_outline),          selectedIcon: Icon(Icons.person),            label: 'Perfil'),
         ],
       ),
     );
