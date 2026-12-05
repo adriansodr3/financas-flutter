@@ -5,7 +5,7 @@ const CACHE_NAME = 'flutter-app-cache';
 
 const RESOURCES = {"favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "main.dart.js": "6fbcaaaee57c206ccf66b0bf782a077e",
-"flutter_bootstrap.js": "acaf6ee0243d20c7bfbe6b80298e52d4",
+"flutter_bootstrap.js": "cf8e540d2124487a4fc72f0bb2f466c6",
 "canvaskit/canvaskit.wasm": "9251bb81ae8464c4df3b072f84aa969b",
 "canvaskit/canvaskit.js": "738255d00768497e86aa4ca510cce1e1",
 "canvaskit/skwasm.wasm": "4051bfc27ba29bf420d17aa0c3a98bce",
