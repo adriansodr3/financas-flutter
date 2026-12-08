@@ -509,6 +509,7 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
   bool  _parcelado = false;
   bool  _loading   = false;
   String? _error;
+  DateTime _startDate = DateTime(DateTime.now().year, DateTime.now().month, 1);
 
   // Resultado
   List<_MonthFlow>? _flow;
@@ -521,6 +522,22 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
     _amtCtrl.dispose();
     _parcCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035, 12),
+    );
+    if (picked != null) {
+      setState(() {
+        // Normaliza para o 1º dia do mês escolhido
+        _startDate = DateTime(picked.year, picked.month, 1);
+        _flow = null;
+      });
+    }
   }
 
   Future<void> _simulate() async {
@@ -538,8 +555,8 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
 
     try {
       final nMonths = _parcelado ? parc : 1;
-      final now = DateTime.now();
-      final rawFlow = await DB.getMonthlyFlow(now, months: nMonths + 1);
+      // Usa a data de início escolhida pelo usuário
+      final rawFlow = await DB.getMonthlyFlow(_startDate, months: nMonths + 1);
 
       final installAmt = _parcelado ? amt / parc : amt;
 
@@ -661,6 +678,22 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
             decoration: const InputDecoration(
               labelText: 'Valor da compra',
               prefixText: 'R\$ ',
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Data de início
+          GestureDetector(
+            onTap: _pickStartDate,
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: 'Mês de início',
+                prefixIcon: Icon(Icons.calendar_month_outlined, color: kMuted),
+              ),
+              child: Text(
+                '${_months[_startDate.month - 1]} ${_startDate.year}',
+                style: TextStyle(fontSize: 15, color: kText),
+              ),
             ),
           ),
           const SizedBox(height: 12),
