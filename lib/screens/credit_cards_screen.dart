@@ -887,7 +887,7 @@ class _CatChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: active ? kPurple.withOpacity(0.4) : kBorder),
       ),
-      child: Text('${icon.isEmpty ? '' : '$icon '}$label',
+      child: Text(label,
           style: TextStyle(fontSize: 11,
               color: active ? kPurple : kMuted,
               fontWeight: active ? FontWeight.w600 : FontWeight.normal)),
