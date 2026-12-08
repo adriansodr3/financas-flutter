@@ -1123,7 +1123,7 @@ class _ChartsViewState extends State<_ChartsView> {
             ]),
           ),
         ),
-      ],
+      ]),
     );
   }
 }
