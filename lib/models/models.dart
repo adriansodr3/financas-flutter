@@ -164,24 +164,28 @@ class CreditCard {
   /// Regra: se a compra foi APÓS o fechamento (closing_day) do mês corrente,
   /// o vencimento cai no mês seguinte. Caso contrário, no mês corrente.
   /// Meses com menos dias que billing_day usam o último dia do mês.
+  /// Calcula a data de vencimento da 1ª parcela com base na data da compra.
+  ///
+  /// Lógica de cartão brasileiro:
+  ///   - Compra até o fechamento  → fatura deste mês  → vence no mês seguinte
+  ///   - Compra após o fechamento → fatura do próximo → vence em 2 meses
   String suggestBillingDate(DateTime purchaseDate) {
     final lastOfSameMonth = DateTime(purchaseDate.year, purchaseDate.month + 1, 0).day;
     final effectiveClosing = closingDay.clamp(1, lastOfSameMonth);
 
-    final useNextMonth = purchaseDate.day > effectiveClosing;
+    // 1 mês à frente se ainda dentro do fechamento, 2 se já passou
+    final monthsAhead = purchaseDate.day <= effectiveClosing ? 1 : 2;
 
-    if (useNextMonth) {
-      final nextM = purchaseDate.month == 12 ? 1 : purchaseDate.month + 1;
-      final nextY = purchaseDate.month == 12 ? purchaseDate.year + 1 : purchaseDate.year;
-      final lastOfNextMonth = DateTime(nextY, nextM + 1, 0).day;
-      final dayInNextMonth  = billingDay.clamp(1, lastOfNextMonth);
-      return '$nextY-${nextM.toString().padLeft(2, '0')}-${dayInNextMonth.toString().padLeft(2, '0')}';
-    } else {
-      final dayInSameMonth = billingDay.clamp(1, lastOfSameMonth);
-      return '${purchaseDate.year}-'
-          '${purchaseDate.month.toString().padLeft(2, '0')}-'
-          '${dayInSameMonth.toString().padLeft(2, '0')}';
-    }
+    final rawMonth = purchaseDate.month + monthsAhead;
+    final billingYear  = purchaseDate.year + (rawMonth - 1) ~/ 12;
+    final billingMonth = ((rawMonth - 1) % 12) + 1;
+
+    final lastOfBillingMonth = DateTime(billingYear, billingMonth + 1, 0).day;
+    final effectiveBillingDay = billingDay.clamp(1, lastOfBillingMonth);
+
+    return '$billingYear-'
+        '${billingMonth.toString().padLeft(2, '0')}-'
+        '${effectiveBillingDay.toString().padLeft(2, '0')}';
   }
 }
 
