@@ -267,7 +267,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
                   const Expanded(child: Text('Cartão de crédito',
                       style: TextStyle(fontSize: 14))),
                   if (_loadingCards)
-                    const SizedBox(width: 16, height: 16,
+                    SizedBox(width: 16, height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: kPurple))
                   else
                     Switch(
@@ -283,7 +283,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
             // ── Seletor de cartão + data da compra ──
             if (_isCreditCard) ...[
               if (_cards.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text('Nenhum cartão disponível. Cadastre um em Cartões.',
                       style: TextStyle(color: kMuted, fontSize: 12)),
@@ -292,7 +292,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
                 DropdownButtonFormField<String>(
                   value: _creditCardId,
                   dropdownColor: kCard,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Cartão utilizado',
                     prefixIcon: Icon(Icons.credit_card_outlined, color: kMuted, size: 18),
                   ),
@@ -306,7 +306,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
                   controller: _purchaseCtrl,
                   readOnly: true,
                   onTap: () => _pickDate(_purchaseCtrl, label: 'Data da compra'),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Data da compra',
                     hintText: 'Opcional',
                     prefixIcon: Icon(Icons.shopping_bag_outlined, color: kMuted, size: 18),
@@ -344,7 +344,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
             ),
           ),
           if (_isCreditCard)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 3, left: 2, bottom: 4),
               child: Text(
                 'Esta data define em qual mês a despesa aparece no painel e no saldo.',

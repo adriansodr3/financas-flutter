@@ -203,7 +203,7 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 12, 0, 4),
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 11, color: kMuted, letterSpacing: 1.2,
             fontWeight: FontWeight.w600),
       ),
@@ -279,7 +279,7 @@ class LoadingOverlay extends StatelessWidget {
       children: [
         child,
         if (loading)
-          const ColoredBox(
+          ColoredBox(
             color: Colors.black45,
             child: Center(
               child: CircularProgressIndicator(color: kPurple),

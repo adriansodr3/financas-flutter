@@ -257,7 +257,7 @@ class _CategoryPickerState extends State<CategorySelector> {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: kPurple.withOpacity(0.5), style: BorderStyle.solid),
                   ),
-                  child: const Row(children: [
+                  child: Row(children: [
                     Icon(Icons.add, size: 14, color: kPurple),
                     SizedBox(width: 4),
                     Text('Nova', style: TextStyle(fontSize: 12, color: kPurple)),

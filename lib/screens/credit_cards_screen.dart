@@ -419,7 +419,7 @@ class _CardTile extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: kMuted)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (card.archived)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 4),
               child: Text('Arquivado', style: TextStyle(fontSize: 11, color: kMuted)),
             ),
@@ -933,7 +933,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
       body: _loading
           ? Center(child: CircularProgressIndicator(color: kPurple))
           : _all.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text('Nenhum lançamento neste período.',
                       style: TextStyle(color: kMuted)))
               : ListView(
@@ -1031,7 +1031,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
 
                     // ── Lista filtrada por grupo ──
                     if (shown.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(child: Text('Nenhum lançamento neste filtro.',
                             style: TextStyle(color: kMuted))),
@@ -1042,7 +1042,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        const Text('Total do período: ',
+                        Text('Total do período: ',
                             style: TextStyle(color: kMuted, fontSize: 13)),
                         Text(fmt.format(total),
                             style: const TextStyle(fontWeight: FontWeight.w700, color: kRed)),
@@ -1225,7 +1225,7 @@ class _ChartsViewState extends State<_ChartsView> {
   int? _touchedIndex;
 
   // Paleta de cores cíclica para categorias
-  static const _palette = [
+  static final _palette = [
     kPurple, kGreen, kOrange, Color(0xFF06B6D4), Color(0xFFF472B6),
     Color(0xFFF59E0B), Color(0xFF10B981), Color(0xFF8B5CF6), Color(0xFFEF4444),
     Color(0xFF3B82F6),

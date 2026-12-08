@@ -143,10 +143,10 @@ class _CategoryChartState extends State<_CategoryChart> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Text('GASTOS POR CATEGORIA',
+            Text('GASTOS POR CATEGORIA',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kMuted, letterSpacing: 0.8)),
             const Spacer(),
-            const Text('toque para detalhar',
+            Text('toque para detalhar',
                 style: TextStyle(fontSize: 10, color: kMuted)),
             const SizedBox(width: 4),
             Icon(Icons.touch_app_outlined, size: 13, color: kMuted),
