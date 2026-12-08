@@ -405,6 +405,20 @@ String _periodLabel(String period) => switch (period) {
   _            => period,
 };
 
+String _recurrenceBadgeLabel(Receivable item) {
+  final base = _periodLabel(item.recurrencePeriod!);
+  if (item.recurrenceEndType == 'occurrences' && item.recurrenceMaxOccurrences != null) {
+    return '$base · ${item.recurrenceOccurrenceIndex}/${item.recurrenceMaxOccurrences}';
+  }
+  if (item.recurrenceEndType == 'until_date' && item.recurrenceEndDate != null) {
+    final d = DateTime.tryParse(item.recurrenceEndDate!);
+    if (d != null) {
+      return '$base · até ${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+    }
+  }
+  return base;
+}
+
 class _ReceivableCard extends StatelessWidget {
   final Receivable item;
   final VoidCallback onEdit;
@@ -497,7 +511,7 @@ class _ReceivableCard extends StatelessWidget {
                       Icon(Icons.repeat, size: 11, color: kPurple),
                       const SizedBox(width: 3),
                       Text(
-                        _periodLabel(item.recurrencePeriod!),
+                        _recurrenceBadgeLabel(item),
                         style: TextStyle(fontSize: 11, color: kPurple, fontWeight: FontWeight.w600),
                       ),
                     ]),
@@ -785,6 +799,10 @@ class _ReceivableFormState extends State<_ReceivableForm> {
   bool   _isRecurring      = false;
   String _recurrencePeriod = 'monthly';
   int    _recurrenceDueDay = 1;
+  // Duração da recorrência
+  String    _recurrenceEndType    = 'forever';
+  DateTime? _recurrenceEndDate;
+  final _occurrencesCtrl = TextEditingController(text: '12');
 
   @override
   void initState() {
@@ -797,9 +815,16 @@ class _ReceivableFormState extends State<_ReceivableForm> {
       _personCtrl.text = item.personName ?? '';
       _dueDate = DateTime.tryParse(item.dueDate);
       _categoryId = item.categoryId;
-      _isRecurring      = item.isRecurring;
-      _recurrencePeriod = item.recurrencePeriod ?? 'monthly';
-      _recurrenceDueDay = item.recurrenceDueDay ?? 1;
+      _isRecurring         = item.isRecurring;
+      _recurrencePeriod    = item.recurrencePeriod ?? 'monthly';
+      _recurrenceDueDay    = item.recurrenceDueDay ?? 1;
+      _recurrenceEndType   = item.recurrenceEndType;
+      _recurrenceEndDate   = item.recurrenceEndDate != null
+          ? DateTime.tryParse(item.recurrenceEndDate!)
+          : null;
+      if (item.recurrenceMaxOccurrences != null) {
+        _occurrencesCtrl.text = item.recurrenceMaxOccurrences.toString();
+      }
     } else {
       // Pré-preenche dia de vencimento com hoje
       _recurrenceDueDay = DateTime.now().day;
@@ -811,6 +836,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
     _amountCtrl.dispose();
     _descCtrl.dispose();
     _personCtrl.dispose();
+    _occurrencesCtrl.dispose();
     super.dispose();
   }
 
@@ -859,30 +885,43 @@ class _ReceivableFormState extends State<_ReceivableForm> {
     final dateStr = DateFormat('yyyy-MM-dd').format(_dueDate!);
 
     try {
+      final endDateStr = (_isRecurring && _recurrenceEndType == 'until_date' && _recurrenceEndDate != null)
+          ? DateFormat('yyyy-MM-dd').format(_recurrenceEndDate!)
+          : null;
+      final maxOcc = (_isRecurring && _recurrenceEndType == 'occurrences')
+          ? int.tryParse(_occurrencesCtrl.text)
+          : null;
+
       if (widget.item == null) {
         await DB.createReceivable(
-          type:               _type,
-          amount:             amount,
-          description:        desc,
-          dueDate:            dateStr,
-          personName:         person,
-          categoryId:         _categoryId,
-          isRecurring:        _isRecurring,
-          recurrencePeriod:   _isRecurring ? _recurrencePeriod : null,
-          recurrenceDueDay:   _isRecurring ? _recurrenceDueDay : null,
+          type:                      _type,
+          amount:                    amount,
+          description:               desc,
+          dueDate:                   dateStr,
+          personName:                person,
+          categoryId:                _categoryId,
+          isRecurring:               _isRecurring,
+          recurrencePeriod:          _isRecurring ? _recurrencePeriod : null,
+          recurrenceDueDay:          _isRecurring ? _recurrenceDueDay : null,
+          recurrenceEndType:         _isRecurring ? _recurrenceEndType : 'forever',
+          recurrenceEndDate:         endDateStr,
+          recurrenceMaxOccurrences:  maxOcc,
         );
       } else {
         await DB.updateReceivable(
-          id:                 widget.item!.id,
-          type:               _type,
-          amount:             amount,
-          description:        desc,
-          dueDate:            dateStr,
-          personName:         person,
-          categoryId:         _categoryId,
-          isRecurring:        _isRecurring,
-          recurrencePeriod:   _isRecurring ? _recurrencePeriod : null,
-          recurrenceDueDay:   _isRecurring ? _recurrenceDueDay : null,
+          id:                        widget.item!.id,
+          type:                      _type,
+          amount:                    amount,
+          description:               desc,
+          dueDate:                   dateStr,
+          personName:                person,
+          categoryId:                _categoryId,
+          isRecurring:               _isRecurring,
+          recurrencePeriod:          _isRecurring ? _recurrencePeriod : null,
+          recurrenceDueDay:          _isRecurring ? _recurrenceDueDay : null,
+          recurrenceEndType:         _isRecurring ? _recurrenceEndType : 'forever',
+          recurrenceEndDate:         endDateStr,
+          recurrenceMaxOccurrences:  maxOcc,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -1155,6 +1194,102 @@ class _ReceivableFormState extends State<_ReceivableForm> {
                                 },
                               ),
                             ]),
+                            const SizedBox(height: 14),
+
+                            // ── Duração da recorrência ──────
+                            Text('Duração',
+                                style: TextStyle(fontSize: 12, color: kMuted)),
+                            const SizedBox(height: 8),
+                            // Chips de tipo de fim
+                            Wrap(spacing: 8, children: [
+                              for (final e in [
+                                ('forever',     'Indefinido',   Icons.all_inclusive),
+                                ('until_date',  'Até uma data', Icons.event_outlined),
+                                ('occurrences', 'N vezes',      Icons.repeat_one),
+                              ])
+                                GestureDetector(
+                                  onTap: () => setState(() => _recurrenceEndType = e.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: _recurrenceEndType == e.$1
+                                          ? kPurple.withOpacity(0.18)
+                                          : Colors.transparent,
+                                      border: Border.all(
+                                        color: _recurrenceEndType == e.$1
+                                            ? kPurple.withOpacity(0.6)
+                                            : kBorder,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(e.$3, size: 13,
+                                          color: _recurrenceEndType == e.$1 ? kPurple : kMuted),
+                                      const SizedBox(width: 5),
+                                      Text(e.$2,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: _recurrenceEndType == e.$1 ? kPurple : kMuted,
+                                            fontWeight: _recurrenceEndType == e.$1
+                                                ? FontWeight.w600
+                                                : FontWeight.normal,
+                                          )),
+                                    ]),
+                                  ),
+                                ),
+                            ]),
+                            // Campo extra conforme tipo
+                            if (_recurrenceEndType == 'until_date') ...[
+                              const SizedBox(height: 10),
+                              GestureDetector(
+                                onTap: () async {
+                                  final d = await showDatePicker(
+                                    context: context,
+                                    initialDate: _recurrenceEndDate ??
+                                        DateTime.now().add(const Duration(days: 365)),
+                                    firstDate: DateTime.now(),
+                                    lastDate: DateTime(2100),
+                                  );
+                                  if (d != null) setState(() => _recurrenceEndDate = d);
+                                },
+                                child: InputDecorator(
+                                  decoration: InputDecoration(
+                                    labelText: 'Encerrar em',
+                                    prefixIcon: Icon(Icons.event_outlined, color: kMuted),
+                                    isDense: true,
+                                  ),
+                                  child: Text(
+                                    _recurrenceEndDate != null
+                                        ? DateFormat('dd/MM/yyyy').format(_recurrenceEndDate!)
+                                        : 'Selecionar data',
+                                    style: TextStyle(
+                                      color: _recurrenceEndDate != null ? kText : kMuted,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (_recurrenceEndType == 'occurrences') ...[
+                              const SizedBox(height: 10),
+                              TextFormField(
+                                controller: _occurrencesCtrl,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                decoration: InputDecoration(
+                                  labelText: 'Número de ocorrências',
+                                  prefixIcon: Icon(Icons.repeat_one, color: kMuted),
+                                  isDense: true,
+                                ),
+                                validator: (v) {
+                                  if (_recurrenceEndType != 'occurrences') return null;
+                                  final n = int.tryParse(v ?? '');
+                                  if (n == null || n < 1) return 'Informe pelo menos 1';
+                                  return null;
+                                },
+                              ),
+                            ],
                             const SizedBox(height: 8),
                             // Info: próximo vencimento calculado
                             if (_dueDate != null)

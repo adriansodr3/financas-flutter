@@ -265,9 +265,13 @@ class Receivable {
   final String createdAt;
   // Recorrência
   final bool isRecurring;
-  final String? recurrencePeriod;  // monthly | quarterly | semiannual | annual
-  final int? recurrenceDueDay;     // 1–31
+  final String? recurrencePeriod;      // monthly | quarterly | semiannual | annual
+  final int? recurrenceDueDay;         // 1–31
   final String? recurrenceParentId;
+  final String recurrenceEndType;      // forever | until_date | occurrences
+  final String? recurrenceEndDate;     // ISO date — só quando endType = until_date
+  final int? recurrenceMaxOccurrences; // só quando endType = occurrences
+  final int recurrenceOccurrenceIndex; // 1 = original, 2 = primeira renovação, …
 
   const Receivable({
     required this.id,
@@ -288,6 +292,10 @@ class Receivable {
     this.recurrencePeriod,
     this.recurrenceDueDay,
     this.recurrenceParentId,
+    this.recurrenceEndType = 'forever',
+    this.recurrenceEndDate,
+    this.recurrenceMaxOccurrences,
+    this.recurrenceOccurrenceIndex = 1,
   });
 
   factory Receivable.fromMap(Map<String, dynamic> m) => Receivable(
@@ -313,6 +321,10 @@ class Receivable {
         recurrencePeriod: m['recurrence_period'] as String?,
         recurrenceDueDay: m['recurrence_due_day'] as int?,
         recurrenceParentId: m['recurrence_parent_id'] as String?,
+        recurrenceEndType: (m['recurrence_end_type'] as String?) ?? 'forever',
+        recurrenceEndDate: m['recurrence_end_date'] as String?,
+        recurrenceMaxOccurrences: m['recurrence_max_occurrences'] as int?,
+        recurrenceOccurrenceIndex: (m['recurrence_occurrence_index'] as int?) ?? 1,
       );
 
   bool get isOpen     => status == 'open';
