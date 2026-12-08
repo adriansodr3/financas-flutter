@@ -6,17 +6,30 @@ const kGreen     = Color(0xFF22C55E);
 const kRed       = Color(0xFFEF4444);
 const kOrange    = Color(0xFFF97316);
 
-// ── Cores do tema ativo (redirecionam para o tema atual) ──
-// Usadas diretamente no código — serão substituídas pelo tema selecionado.
-// Para compatibilidade, mantemos como constantes do tema padrão (Roxo Escuro).
-const kPurple    = Color(0xFF6366F1);
-const kBg        = Color(0xFF0F1117);
-const kSurface   = Color(0xFF1A1D27);
-const kCard      = Color(0xFF20232F);
-const kBorder    = Color(0xFF2D3148);
-const kMuted     = Color(0xFF64748B);
-const kText      = Color(0xFFE2E8F0);
-const kTextDim   = Color(0xFF94A3B8);
+// ── Cores do tema ativo ────────────────────────────────────
+// NÃO são const: mudam quando o usuário troca de tema.
+// Inicializadas com o tema padrão (Roxo Escuro).
+Color kPurple    = const Color(0xFF6366F1);
+Color kBg        = const Color(0xFF0F1117);
+Color kSurface   = const Color(0xFF1A1D27);
+Color kCard      = const Color(0xFF20232F);
+Color kBorder    = const Color(0xFF2D3148);
+Color kMuted     = const Color(0xFF64748B);
+Color kText      = const Color(0xFFE2E8F0);
+Color kTextDim   = const Color(0xFF94A3B8);
+
+/// Atualiza as variáveis globais de cor a partir do tema selecionado.
+/// Deve ser chamado ANTES de qualquer rebuild, ex: dentro do listener de themeNotifier.
+void applyThemeColors(AppThemeConfig t) {
+  kPurple  = t.accent;
+  kBg      = t.bg;
+  kSurface = t.surface;
+  kCard    = t.card;
+  kBorder  = t.border;
+  kMuted   = t.muted;
+  kText    = t.text;
+  kTextDim = t.textDim;
+}
 
 // ── Configuração de tema ──────────────────────────────────
 class AppThemeConfig {

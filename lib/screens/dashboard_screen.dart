@@ -83,7 +83,7 @@ class _CategoryChartState extends State<_CategoryChart> {
                 Text(fmtCurrency(total),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kRed)),
                 Text('${catTxs.length} lançamento${catTxs.length == 1 ? "" : "s"}',
-                  style: const TextStyle(fontSize: 11, color: kMuted)),
+                  style: TextStyle(fontSize: 11, color: kMuted)),
               ]),
             ]),
           ),
@@ -91,7 +91,7 @@ class _CategoryChartState extends State<_CategoryChart> {
           // Lista
           Expanded(
             child: catTxs.isEmpty
-              ? const Center(child: Text('Nenhum lançamento', style: TextStyle(color: kMuted)))
+              ? Center(child: Text('Nenhum lançamento', style: TextStyle(color: kMuted)))
               : ListView.separated(
                   controller: ctrl,
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -102,7 +102,7 @@ class _CategoryChartState extends State<_CategoryChart> {
                     return ListTile(
                       dense: true,
                       title: Text(t.description ?? '—', style: const TextStyle(fontSize: 13)),
-                      subtitle: Text(fmtDate(t.date), style: const TextStyle(fontSize: 11, color: kMuted)),
+                      subtitle: Text(fmtDate(t.date), style: TextStyle(fontSize: 11, color: kMuted)),
                       trailing: Text(fmtCurrency(t.amount),
                         style: const TextStyle(fontSize: 13, color: kRed, fontWeight: FontWeight.w600)),
                     );
@@ -149,7 +149,7 @@ class _CategoryChartState extends State<_CategoryChart> {
             const Text('toque para detalhar',
                 style: TextStyle(fontSize: 10, color: kMuted)),
             const SizedBox(width: 4),
-            const Icon(Icons.touch_app_outlined, size: 13, color: kMuted),
+            Icon(Icons.touch_app_outlined, size: 13, color: kMuted),
           ]),
           const SizedBox(height: 12),
           Row(
@@ -377,7 +377,7 @@ class DashboardScreenState extends State<DashboardScreen> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator(color: kPurple))
+                  ? Center(child: CircularProgressIndicator(color: kPurple))
                   : _loadFailed
                       ? Center(child: Column(
                           mainAxisSize: MainAxisSize.min,

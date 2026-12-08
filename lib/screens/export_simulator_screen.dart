@@ -61,7 +61,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       lastDate: last,
       builder: (c, child) => Theme(
         data: Theme.of(c).copyWith(
-            colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+            colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
         child: child!),
     );
     if (picked == null || !mounted) return;
@@ -389,7 +389,7 @@ class _ExportSheetState extends State<_ExportSheet> {
         const SizedBox(height: 20),
 
         // Período
-        const Text('PERÍODO', style: TextStyle(fontSize: 11, color: kMuted,
+        Text('PERÍODO', style: TextStyle(fontSize: 11, color: kMuted,
             fontWeight: FontWeight.w600, letterSpacing: 0.8)),
         const SizedBox(height: 8),
         Row(children: [
@@ -408,7 +408,7 @@ class _ExportSheetState extends State<_ExportSheet> {
         const SizedBox(height: 20),
 
         // Seções
-        const Text('O QUE INCLUIR', style: TextStyle(fontSize: 11, color: kMuted,
+        Text('O QUE INCLUIR', style: TextStyle(fontSize: 11, color: kMuted,
             fontWeight: FontWeight.w600, letterSpacing: 0.8)),
         const SizedBox(height: 8),
         ..._sectionLabels.entries.map((e) => CheckboxListTile(
@@ -428,8 +428,8 @@ class _ExportSheetState extends State<_ExportSheet> {
         TextButton.icon(
           onPressed: () => setState(() =>
               _sections.addAll(_sectionLabels.keys)),
-          icon: const Icon(Icons.select_all, size: 16, color: kPurple),
-          label: const Text('Selecionar tudo', style: TextStyle(color: kPurple, fontSize: 13)),
+          icon: Icon(Icons.select_all, size: 16, color: kPurple),
+          label: Text('Selecionar tudo', style: TextStyle(color: kPurple, fontSize: 13)),
           style: TextButton.styleFrom(padding: EdgeInsets.zero,
               minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
         ),
@@ -471,10 +471,10 @@ class _DateButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(children: [
-        const Icon(Icons.calendar_today_outlined, size: 15, color: kMuted),
+        Icon(Icons.calendar_today_outlined, size: 15, color: kMuted),
         const SizedBox(width: 8),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(fontSize: 10, color: kMuted)),
+          Text(label, style: TextStyle(fontSize: 10, color: kMuted)),
           Text(date, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ]),
       ]),
@@ -590,7 +590,7 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text('–${_fmt.format(f.newExpense)}',
-                  style: const TextStyle(fontSize: 11, color: kPurple,
+                  style: TextStyle(fontSize: 11, color: kPurple,
                       fontWeight: FontWeight.w600)),
             ),
           ],
@@ -770,7 +770,7 @@ class _FlowRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-    Text('$label: ', style: const TextStyle(fontSize: 12, color: kMuted)),
+    Text('$label: ', style: TextStyle(fontSize: 12, color: kMuted)),
     Text(fmt.format(value),
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
   ]);

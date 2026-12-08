@@ -72,13 +72,13 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
               child: const Icon(Icons.lock_open_outlined, color: kGreen, size: 40)),
             const SizedBox(height: 24),
             Text(widget.recovery ? 'Crie uma nova senha' : 'Bem-vindo ao\nFinanças Pessoais!',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kText),
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: kText),
               textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Text(
               widget.recovery ? 'Escolha uma nova senha para voltar a acessar sua conta.' :
               'Você recebeu um convite de acesso.\nDefina uma senha para proteger sua conta.',
-              style: const TextStyle(fontSize: 14, color: kMuted),
+              style: TextStyle(fontSize: 14, color: kMuted),
               textAlign: TextAlign.center),
             const SizedBox(height: 40),
 
@@ -88,7 +88,7 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
               obscureText: _obscure1,
               decoration: InputDecoration(
                 labelText: 'Defina sua senha',
-                prefixIcon: const Icon(Icons.lock_outlined, color: kMuted),
+                prefixIcon: Icon(Icons.lock_outlined, color: kMuted),
                 suffixIcon: IconButton(
                   icon: Icon(_obscure1 ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: kMuted),
                   onPressed: () => setState(() => _obscure1 = !_obscure1))),
@@ -102,7 +102,7 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
               onSubmitted: (_) => _save(),
               decoration: InputDecoration(
                 labelText: 'Confirme sua senha',
-                prefixIcon: const Icon(Icons.lock_outline, color: kMuted),
+                prefixIcon: Icon(Icons.lock_outline, color: kMuted),
                 suffixIcon: IconButton(
                   icon: Icon(_obscure2 ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: kMuted),
                   onPressed: () => setState(() => _obscure2 = !_obscure2))),

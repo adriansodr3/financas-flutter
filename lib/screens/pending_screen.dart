@@ -53,7 +53,7 @@ class PendingApprovalScreen extends StatelessWidget {
                 icon: const Icon(Icons.logout, size: 18),
                 label: const Text('Sair'),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: kMuted),
+                  side: BorderSide(color: kMuted),
                   foregroundColor: kMuted,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12))),
             ],

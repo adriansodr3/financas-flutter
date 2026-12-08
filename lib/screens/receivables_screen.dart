@@ -217,7 +217,7 @@ class ReceivablesScreenState extends State<ReceivablesScreen> {
           // ── Lista ───────────────────────────────────────
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator(color: kPurple))
+                ? Center(child: CircularProgressIndicator(color: kPurple))
                 : filtered.isEmpty
                     ? _EmptyState(status: _filterStatus)
                     : RefreshIndicator(
@@ -365,7 +365,7 @@ class _TotalTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: kMuted)),
+        Text(label, style: TextStyle(fontSize: 11, color: kMuted)),
         const SizedBox(height: 2),
         Text(fmtCurrency(amount),
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
@@ -387,7 +387,7 @@ class _EmptyState extends StatelessWidget {
             status == 'open'
                 ? 'Nenhum item em aberto'
                 : 'Nenhum item concluído',
-            style: const TextStyle(color: kMuted),
+            style: TextStyle(color: kMuted),
           ),
         ]),
       );
@@ -492,17 +492,17 @@ class _ReceivableCard extends StatelessWidget {
             // ── Linha 2: descrição ───────────────────────
             Text(
               item.description,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: kText),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: kText),
             ),
 
             // ── Linha 3: pessoa ──────────────────────────
             if (item.personName?.isNotEmpty == true) ...[
               const SizedBox(height: 4),
               Row(children: [
-                const Icon(Icons.person_outline, size: 14, color: kMuted),
+                Icon(Icons.person_outline, size: 14, color: kMuted),
                 const SizedBox(width: 4),
                 Text(item.personName!,
-                    style: const TextStyle(fontSize: 12, color: kMuted)),
+                    style: TextStyle(fontSize: 12, color: kMuted)),
               ]),
             ],
 
@@ -510,10 +510,10 @@ class _ReceivableCard extends StatelessWidget {
             if (item.categoryName?.isNotEmpty == true) ...[
               const SizedBox(height: 4),
               Row(children: [
-                const Icon(Icons.label_outline, size: 14, color: kMuted),
+                Icon(Icons.label_outline, size: 14, color: kMuted),
                 const SizedBox(width: 4),
                 Text(item.categoryName!,
-                    style: const TextStyle(fontSize: 12, color: kMuted)),
+                    style: TextStyle(fontSize: 12, color: kMuted)),
               ]),
             ],
 
@@ -522,7 +522,7 @@ class _ReceivableCard extends StatelessWidget {
             // ── Linha 5: datas ───────────────────────────
             Row(
               children: [
-                const Icon(Icons.calendar_today_outlined, size: 14, color: kMuted),
+                Icon(Icons.calendar_today_outlined, size: 14, color: kMuted),
                 const SizedBox(width: 4),
                 Text(
                   'Previsto: ${fmtDate(item.dueDate)}',
@@ -688,7 +688,7 @@ class _SettleDialogState extends State<_SettleDialog> {
           Text(fmtCurrency(widget.item.amount),
               style: TextStyle(color: typeColor, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
-          const Text('Data real:', style: TextStyle(color: kMuted, fontSize: 13)),
+          Text('Data real:', style: TextStyle(color: kMuted, fontSize: 13)),
           const SizedBox(height: 6),
           GestureDetector(
             onTap: _pickDate,
@@ -701,10 +701,10 @@ class _SettleDialogState extends State<_SettleDialog> {
                 border: Border.all(color: kBorder),
               ),
               child: Row(children: [
-                const Icon(Icons.calendar_today, size: 18, color: kMuted),
+                Icon(Icons.calendar_today, size: 18, color: kMuted),
                 const SizedBox(width: 10),
                 Text(fmt.format(_selected),
-                    style: const TextStyle(fontSize: 15, color: kText)),
+                    style: TextStyle(fontSize: 15, color: kText)),
               ]),
             ),
           ),
@@ -712,7 +712,7 @@ class _SettleDialogState extends State<_SettleDialog> {
           Text(
             'A data prevista (${fmtDate(widget.item.dueDate)}) '
             'será preservada no histórico.',
-            style: const TextStyle(fontSize: 11, color: kMuted),
+            style: TextStyle(fontSize: 11, color: kMuted),
           ),
         ],
       ),
@@ -863,7 +863,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: kMuted),
+                    icon: Icon(Icons.close, color: kMuted),
                     onPressed: () => Navigator.pop(context, false),
                   ),
                 ],
@@ -872,7 +872,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
 
               // Tipo toggle
               Row(children: [
-                const Text('Tipo:', style: TextStyle(color: kMuted, fontSize: 13)),
+                Text('Tipo:', style: TextStyle(color: kMuted, fontSize: 13)),
                 const SizedBox(width: 12),
                 _TypeToggleBtn(
                   label: 'A receber',

@@ -152,12 +152,12 @@ class _LoginScreenState extends State<LoginScreen> {
             context: context,
             builder: (_) => AlertDialog(
               backgroundColor: kSurface,
-              title: const Text('Confirme seu email', style: TextStyle(color: kText)),
+              title: Text('Confirme seu email', style: TextStyle(color: kText)),
               content: Text('Enviamos um email de confirmação para $email.\n\nClique no link e depois faça login.',
-                  style: const TextStyle(color: kMuted)),
+                  style: TextStyle(color: kMuted)),
               actions: [TextButton(
                 onPressed: () { Navigator.pop(context); setState(() => _isRegister = false); },
-                child: const Text('OK', style: TextStyle(color: kPurple)))],
+                child: Text('OK', style: TextStyle(color: kPurple)))],
             ),
           );
           return;
@@ -268,7 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: kPurple.withOpacity(0.15),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: kPurple.withOpacity(0.4))),
-              child: const Icon(Icons.account_balance_wallet_outlined, color: kPurple, size: 36)),
+              child: Icon(Icons.account_balance_wallet_outlined, color: kPurple, size: 36)),
             const SizedBox(height: 20),
             const Text('Finanças Pessoais',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: kText)),
@@ -336,7 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: () => setState(() { _isRegister = !_isRegister; _error = null; }),
               child: Text(
                 _isRegister ? 'Já tenho conta' : 'Criar nova conta',
-                style: const TextStyle(color: kPurple)),
+                style: TextStyle(color: kPurple)),
             ),
             if (!_isRegister) TextButton(
               onPressed: _loading ? null : _requestPasswordReset,

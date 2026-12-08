@@ -85,7 +85,7 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
       helpText: 'Data inicial',
       builder: (c, child) => Theme(
         data: Theme.of(c).copyWith(
-            colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+            colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
         child: child!),
     );
     if (from == null || !mounted) return;
@@ -97,7 +97,7 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
       helpText: 'Data final',
       builder: (c, child) => Theme(
         data: Theme.of(c).copyWith(
-            colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+            colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
         child: child!),
     );
     if (to == null || !mounted) return;
@@ -175,7 +175,7 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: kPurple))
+          ? Center(child: CircularProgressIndicator(color: kPurple))
           : _cards.isEmpty
               ? _EmptyCards(onAdd: _openForm)
               : CustomScrollView(slivers: [
@@ -265,7 +265,7 @@ class _CardsSummary extends StatelessWidget {
         // Linha título + seletor
         Row(children: [
           Text('Resumo · $_periodLabel',
-              style: const TextStyle(fontSize: 13, color: kMuted,
+              style: TextStyle(fontSize: 13, color: kMuted,
                   fontWeight: FontWeight.w600, letterSpacing: 0.4)),
           const Spacer(),
           // Chips de período
@@ -416,7 +416,7 @@ class _CardTile extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: card.archived ? kMuted : null)),
         subtitle: Text('Fecha dia ${card.closingDay}  •  Vence dia ${card.billingDay}',
-            style: const TextStyle(fontSize: 12, color: kMuted)),
+            style: TextStyle(fontSize: 12, color: kMuted)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (card.archived)
             const Padding(
@@ -425,7 +425,7 @@ class _CardTile extends StatelessWidget {
             ),
           PopupMenuButton<String>(
             color: kCard,
-            icon: const Icon(Icons.more_vert, color: kMuted, size: 20),
+            icon: Icon(Icons.more_vert, color: kMuted, size: 20),
             onSelected: (v) {
               if (v == 'edit') onEdit();
               if (v == 'archive') onArchive();
@@ -451,9 +451,9 @@ class _EmptyCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Column(mainAxisSize: MainAxisSize.min, children: [
-      const Icon(Icons.credit_card_off_outlined, size: 56, color: kMuted),
+      Icon(Icons.credit_card_off_outlined, size: 56, color: kMuted),
       const SizedBox(height: 12),
-      const Text('Nenhum cartão cadastrado', style: TextStyle(color: kMuted, fontSize: 15)),
+      Text('Nenhum cartão cadastrado', style: TextStyle(color: kMuted, fontSize: 15)),
       const SizedBox(height: 20),
       ElevatedButton.icon(
         onPressed: onAdd,
@@ -727,7 +727,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                         lastDate: DateTime(2030),
                         builder: (c, child) => Theme(
                           data: Theme.of(c).copyWith(
-                            colorScheme: const ColorScheme.dark(primary: kPurple)),
+                            colorScheme: ColorScheme.dark(primary: kPurple)),
                           child: child!),
                       );
                       if (picked != null) setSt(() => tempFrom = picked);
@@ -745,7 +745,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                         lastDate: DateTime(2030),
                         builder: (c, child) => Theme(
                           data: Theme.of(c).copyWith(
-                            colorScheme: const ColorScheme.dark(primary: kPurple)),
+                            colorScheme: ColorScheme.dark(primary: kPurple)),
                           child: child!),
                       );
                       if (picked != null) setSt(() => tempTo = picked);
@@ -783,7 +783,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                 });
                 _load();
               },
-              child: const Text('Ver tudo', style: TextStyle(color: kMuted)),
+              child: Text('Ver tudo', style: TextStyle(color: kMuted)),
             ),
             TextButton(
               onPressed: () {
@@ -802,7 +802,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                 }
                 _load();
               },
-              child: const Text('Aplicar', style: TextStyle(color: kPurple)),
+              child: Text('Aplicar', style: TextStyle(color: kPurple)),
             ),
           ],
         );
@@ -924,14 +924,14 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
         actions: [
           TextButton.icon(
             onPressed: _pickMonth,
-            icon: const Icon(Icons.calendar_today_outlined, size: 16, color: kPurple),
+            icon: Icon(Icons.calendar_today_outlined, size: 16, color: kPurple),
             label: Text(_periodLabel,
-                style: const TextStyle(color: kPurple, fontSize: 13)),
+                style: TextStyle(color: kPurple, fontSize: 13)),
           ),
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: kPurple))
+          ? Center(child: CircularProgressIndicator(color: kPurple))
           : _all.isEmpty
               ? const Center(
                   child: Text('Nenhum lançamento neste período.',
@@ -978,7 +978,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             child: Row(children: [
-                              const Icon(Icons.bar_chart_outlined, color: kPurple, size: 18),
+                              Icon(Icons.bar_chart_outlined, color: kPurple, size: 18),
                               const SizedBox(width: 8),
                               const Expanded(child: Text('Gráficos',
                                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
@@ -1194,11 +1194,11 @@ class _DatePickRow extends StatelessWidget {
         border: Border.all(color: kBorder),
       ),
       child: Row(children: [
-        Text(label, style: const TextStyle(color: kMuted, fontSize: 13)),
+        Text(label, style: TextStyle(color: kMuted, fontSize: 13)),
         const SizedBox(width: 10),
         Expanded(child: Text(value,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
-        const Icon(Icons.calendar_today_outlined, size: 16, color: kMuted),
+        Icon(Icons.calendar_today_outlined, size: 16, color: kMuted),
       ]),
     ),
   );
@@ -1303,7 +1303,7 @@ class _ChartsViewState extends State<_ChartsView> {
                       Expanded(child: Text(entry.key,
                           style: const TextStyle(fontSize: 12))),
                       Text('${pct.toStringAsFixed(1)}%',
-                          style: const TextStyle(fontSize: 11, color: kMuted)),
+                          style: TextStyle(fontSize: 11, color: kMuted)),
                       const SizedBox(width: 8),
                       Text(fmt.format(entry.value),
                           style: const TextStyle(
@@ -1356,7 +1356,7 @@ class _ChartsViewState extends State<_ChartsView> {
                             return Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(labels[val.toInt()],
-                                  style: const TextStyle(fontSize: 10, color: kMuted)),
+                                  style: TextStyle(fontSize: 10, color: kMuted)),
                             );
                           }
                           return const SizedBox.shrink();
@@ -1397,7 +1397,7 @@ class _SummaryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
     return Column(children: [
-      Text(label, style: const TextStyle(fontSize: 11, color: kMuted)),
+      Text(label, style: TextStyle(fontSize: 11, color: kMuted)),
       const SizedBox(height: 4),
       Text(fmt.format(amount),
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
@@ -1421,7 +1421,7 @@ class _GroupHeader extends StatelessWidget {
               color: color, letterSpacing: 0.4)),
       const SizedBox(width: 6),
       Text('($count)',
-          style: const TextStyle(fontSize: 11, color: kMuted)),
+          style: TextStyle(fontSize: 11, color: kMuted)),
     ]),
   );
 }
@@ -1454,12 +1454,12 @@ class _TxCard extends StatelessWidget {
               const SizedBox(height: 2),
               Row(children: [
                 if (purStr != null) ...[
-                  const Icon(Icons.shopping_bag_outlined, size: 11, color: kMuted),
+                  Icon(Icons.shopping_bag_outlined, size: 11, color: kMuted),
                   const SizedBox(width: 3),
-                  Text('compra $purStr', style: const TextStyle(fontSize: 11, color: kMuted)),
+                  Text('compra $purStr', style: TextStyle(fontSize: 11, color: kMuted)),
                   const SizedBox(width: 8),
                 ],
-                const Icon(Icons.event_outlined, size: 11, color: kMuted),
+                Icon(Icons.event_outlined, size: 11, color: kMuted),
                 const SizedBox(width: 3),
                 Text('venc. $dateStr', style: TextStyle(
                     fontSize: 11,
@@ -1470,7 +1470,7 @@ class _TxCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text('${tx.categoryIcon ?? ''} ${tx.categoryName}',
-                      style: const TextStyle(fontSize: 11, color: kMuted)),
+                      style: TextStyle(fontSize: 11, color: kMuted)),
                 ),
             ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

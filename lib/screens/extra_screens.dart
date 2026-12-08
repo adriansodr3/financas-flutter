@@ -127,7 +127,7 @@ class ReportsScreenState extends State<ReportsScreen>
         Widget _picker(String label, int y, int m,
             void Function(int, int) onChange) {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(fontSize: 11, color: kMuted, letterSpacing: 0.8)),
+            Text(label, style: TextStyle(fontSize: 11, color: kMuted, letterSpacing: 0.8)),
             const SizedBox(height: 6),
             Container(
               decoration: BoxDecoration(
@@ -139,7 +139,7 @@ class ReportsScreenState extends State<ReportsScreen>
                 // Mês
                 IconButton(
                   padding: EdgeInsets.zero, constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.chevron_left, size: 20, color: kMuted),
+                  icon: Icon(Icons.chevron_left, size: 20, color: kMuted),
                   onPressed: () {
                     int nm = m - 1, ny = y;
                     if (nm <= 0) { nm = 12; ny--; }
@@ -153,7 +153,7 @@ class ReportsScreenState extends State<ReportsScreen>
                 ),
                 IconButton(
                   padding: EdgeInsets.zero, constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.chevron_right, size: 20, color: kMuted),
+                  icon: Icon(Icons.chevron_right, size: 20, color: kMuted),
                   onPressed: () {
                     int nm = m + 1, ny = y;
                     if (nm > 12) { nm = 1; ny++; }
@@ -179,7 +179,7 @@ class ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: kPurple, padding: const EdgeInsets.symmetric(vertical: 14)),
+                style: ElevatedButton.styleFrom(backgroundColor: kPurple, padding: EdgeInsets.symmetric(vertical: 14)),
                 onPressed: () {
                   // garante que De <= Até
                   if (sy > ey || (sy == ey && sm > em)) {
@@ -241,9 +241,9 @@ class ReportsScreenState extends State<ReportsScreen>
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Expanded(child: Text(_periodLabel,
-                          style: const TextStyle(fontSize: 12, color: kPurple, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontSize: 12, color: kPurple, fontWeight: FontWeight.w600),
                           overflow: TextOverflow.ellipsis)),
-                        const Icon(Icons.edit_outlined, size: 13, color: kPurple),
+                        Icon(Icons.edit_outlined, size: 13, color: kPurple),
                       ]),
                     ),
                   ),
@@ -266,7 +266,7 @@ class ReportsScreenState extends State<ReportsScreen>
       ),
     ),
     body: _loading
-      ? const Center(child: CircularProgressIndicator(color: kPurple))
+      ? Center(child: CircularProgressIndicator(color: kPurple))
       : _loadFailed
         ? Center(child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -424,7 +424,7 @@ class _ResumoTab extends StatelessWidget {
                 income <= 0
                   ? 'Sem receita para calcular o comprometimento'
                   : 'Fixas + Parcelas comprometem ${_comprometido.toStringAsFixed(1)}% da receita',
-                style: const TextStyle(fontSize: 12, color: kMuted),
+                style: TextStyle(fontSize: 12, color: kMuted),
               )),
               Text(
                 fmtCurrency(fixedExp + instExp),
@@ -503,7 +503,7 @@ class _ResumoTab extends StatelessWidget {
                 subtitle: Text(
                   '${pctDesp.toStringAsFixed(1)}% das despesas'
                   '${income > 0 ? " · ${pctRenda.toStringAsFixed(1)}% da renda" : ""}',
-                  style: const TextStyle(fontSize: 11, color: kMuted),
+                  style: TextStyle(fontSize: 11, color: kMuted),
                 ),
                 trailing: Text(fmtCurrency(cat['total'] as double),
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kRed)),
@@ -549,7 +549,7 @@ class _CategoriasTabState extends State<_CategoriasTab> {
   Widget build(BuildContext context) {
     final color = _showType == 'expense' ? kRed : kGreen;
     final filtered = _filtered;
-    const colors = [kPurple, kGreen, kRed, kOrange,
+    final colors = [kPurple, kGreen, kRed, kOrange,
       Colors.teal, Colors.pink, Colors.amber, Colors.cyan];
 
     return Column(children: [
@@ -729,7 +729,7 @@ class _EvolucaoTab extends StatelessWidget {
                       final i = v.toInt();
                       if (i < 0 || i >= evolution.length) return const SizedBox();
                       final mn = (evolution[i]['month'] as int) - 1;
-                      return Text(_monthNames[mn], style: const TextStyle(fontSize: 10, color: kMuted));
+                      return Text(_monthNames[mn], style: TextStyle(fontSize: 10, color: kMuted));
                     },
                   ),
                 ),
@@ -786,7 +786,7 @@ class _EvolucaoTab extends StatelessWidget {
               child: Row(children: [
                 SizedBox(width: 34,
                   child: Text('${_monthNames[mn]}/${(m['year'] as int) % 100}',
-                    style: const TextStyle(fontSize: 11, color: kMuted))),
+                    style: TextStyle(fontSize: 11, color: kMuted))),
                 const SizedBox(width: 8),
                 Expanded(child: Stack(children: [
                   Container(height: 18, decoration: BoxDecoration(
@@ -886,7 +886,7 @@ class _KpiCard extends StatelessWidget {
             Icon(icon, size: 13, color: color),
             const SizedBox(width: 4),
             Flexible(child: Text(label,
-              style: const TextStyle(fontSize: 10, color: kMuted),
+              style: TextStyle(fontSize: 10, color: kMuted),
               overflow: TextOverflow.ellipsis)),
           ]),
           const SizedBox(height: 4),
@@ -911,7 +911,7 @@ class _SecTitle extends StatelessWidget {
   const _SecTitle(this.text);
   @override
   Widget build(BuildContext context) => Text(text,
-    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kMuted,
+    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kMuted,
         letterSpacing: 0.5));
 }
 
@@ -926,7 +926,7 @@ class _MiniBar extends StatelessWidget {
     final pct = total > 0 ? value / total : 0.0;
     return Row(children: [
       SizedBox(width: 70,
-        child: Text(label, style: const TextStyle(fontSize: 11, color: kMuted))),
+        child: Text(label, style: TextStyle(fontSize: 11, color: kMuted))),
       Expanded(child: ClipRRect(
         borderRadius: BorderRadius.circular(3),
         child: LinearProgressIndicator(
@@ -938,7 +938,7 @@ class _MiniBar extends StatelessWidget {
       )),
       const SizedBox(width: 8),
       Text('${(pct*100).toStringAsFixed(0)}%',
-        style: const TextStyle(fontSize: 11, color: kMuted)),
+        style: TextStyle(fontSize: 11, color: kMuted)),
     ]);
   }
 }
@@ -958,7 +958,7 @@ class _ComposicaoRow extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
       Text('${(pct*100).toStringAsFixed(1)}%',
-        style: const TextStyle(fontSize: 11, color: kMuted)),
+        style: TextStyle(fontSize: 11, color: kMuted)),
       const SizedBox(width: 8),
       Text(fmtCurrency(value),
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
@@ -975,7 +975,7 @@ class _LegendDot extends StatelessWidget {
     Container(width: 10, height: 10,
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
     const SizedBox(width: 4),
-    Text(label, style: const TextStyle(fontSize: 11, color: kMuted)),
+    Text(label, style: TextStyle(fontSize: 11, color: kMuted)),
   ]);
 }
 
@@ -1103,7 +1103,7 @@ class CategoriesScreenState extends State<CategoriesScreen> {
               ),
             ))).toList()),
             const SizedBox(height: 16),
-            const Text('Icone', style: TextStyle(fontSize: 12, color: kMuted)),
+            Text('Icone', style: TextStyle(fontSize: 12, color: kMuted)),
             const SizedBox(height: 8),
             SizedBox(height: 200, child: GridView.builder(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 6, crossAxisSpacing: 8, mainAxisSpacing: 8),
@@ -1164,9 +1164,9 @@ class CategoriesScreenState extends State<CategoriesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Categorias', style: TextStyle(fontSize: 16)), elevation: 0,
-      bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
+      bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
     body: _loading
-      ? const Center(child: CircularProgressIndicator(color: kPurple))
+      ? Center(child: CircularProgressIndicator(color: kPurple))
       : _loadFailed
         ? Center(child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1194,9 +1194,9 @@ class CategoriesScreenState extends State<CategoriesScreen> {
                     child: Icon(ico, color: color, size: 20),
                   ),
                   title: Text(c.name, style: const TextStyle(fontSize: 14)),
-                  subtitle: Text(isInc ? 'Entrada' : 'Despesa', style: const TextStyle(fontSize: 12, color: kMuted)),
+                  subtitle: Text(isInc ? 'Entrada' : 'Despesa', style: TextStyle(fontSize: 12, color: kMuted)),
                   trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: kMuted),
+                    icon: Icon(Icons.delete_outline, color: kMuted),
                     onPressed: () async {
                       final ok = await confirmSheet(context,
                           title: 'Excluir "${c.name}"',
@@ -1224,7 +1224,7 @@ class CategoriesScreenState extends State<CategoriesScreen> {
               );
             },
           ),
-    floatingActionButton: FloatingActionButton(backgroundColor: kPurple, onPressed: _add, child: const Icon(Icons.add)),
+    floatingActionButton: FloatingActionButton(backgroundColor: kPurple, onPressed: _add, child: Icon(Icons.add)),
   );
 }
 
@@ -1293,17 +1293,17 @@ class ProfileScreenState extends State<ProfileScreen> {
             child: Text('Foto de Perfil', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
           const Divider(),
           if (hasPhoto) ListTile(
-            leading: const Icon(Icons.visibility_outlined, color: kPurple),
+            leading: Icon(Icons.visibility_outlined, color: kPurple),
             title: const Text('Ver foto atual'),
             onTap: () => Navigator.pop(ctx, 'view'),
           ),
           ListTile(
-            leading: const Icon(Icons.photo_library_outlined, color: kPurple),
+            leading: Icon(Icons.photo_library_outlined, color: kPurple),
             title: const Text('Escolher da galeria'),
             onTap: () => Navigator.pop(ctx, 'gallery'),
           ),
           ListTile(
-            leading: const Icon(Icons.camera_alt_outlined, color: kPurple),
+            leading: Icon(Icons.camera_alt_outlined, color: kPurple),
             title: const Text('Tirar foto com câmera'),
             onTap: () => Navigator.pop(ctx, 'camera'),
           ),
@@ -1416,7 +1416,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                   color: kPurple.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.add_to_home_screen, color: kPurple, size: 24),
+                child: Icon(Icons.add_to_home_screen, color: kPurple, size: 24),
               ),
               const SizedBox(width: 14),
               const Expanded(
@@ -1653,7 +1653,7 @@ class ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Perfil', style: TextStyle(fontSize: 16)), elevation: 0,
-      bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
+      bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
     body: ListView(padding: const EdgeInsets.all(20), children: [
       // Avatar
       Center(child: Material(
@@ -1675,8 +1675,8 @@ class ProfileScreenState extends State<ProfileScreen> {
                       child: CircularProgressIndicator(color: kPurple, strokeWidth: 2))
                   : ClipOval(child: _avatarUrl != null
                       ? Image.network(_avatarUrl!, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.person_outline, color: kPurple, size: 44))
-                      : const Icon(Icons.person_outline, color: kPurple, size: 44)),
+                          errorBuilder: (_, __, ___) => Icon(Icons.person_outline, color: kPurple, size: 44))
+                      : Icon(Icons.person_outline, color: kPurple, size: 44)),
               ),
               Container(
                 width: 28, height: 28,
@@ -1691,24 +1691,24 @@ class ProfileScreenState extends State<ProfileScreen> {
       const SizedBox(height: 12),
       Center(child: Text(_email, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
       const SizedBox(height: 4),
-      const Center(child: Text('Dados sincronizados na nuvem', style: TextStyle(fontSize: 12, color: kMuted))),
+      Center(child: Text('Dados sincronizados na nuvem', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 32),
 
       // Ações
       Card(child: Column(children: [
         ListTile(
-          leading: const Icon(Icons.lock_outline, color: kPurple),
+          leading: Icon(Icons.lock_outline, color: kPurple),
           title: const Text('Alterar Senha', style: TextStyle()),
-          trailing: const Icon(Icons.chevron_right, color: kMuted),
+          trailing: Icon(Icons.chevron_right, color: kMuted),
           onTap: _changePassword,
         ),
-        const Divider(height: 1, color: kBorder),
+        Divider(height: 1, color: kBorder),
         ValueListenableBuilder<String>(
           valueListenable: themeNotifier,
           builder: (_, themeId, __) {
             final cfg = themeById(themeId);
             return ListTile(
-              leading: const Icon(Icons.palette_outlined, color: kMuted),
+              leading: Icon(Icons.palette_outlined, color: kMuted),
               title: Text('Tema: ${cfg.label}'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1722,14 +1722,14 @@ class ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.chevron_right, color: kMuted),
+                  Icon(Icons.chevron_right, color: kMuted),
                 ],
               ),
               onTap: () => _showThemePicker(context),
             );
           },
         ),
-        const Divider(height: 1, color: kBorder),
+        Divider(height: 1, color: kBorder),
         ListTile(
           leading: Icon(
             _isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -1737,35 +1737,35 @@ class ProfileScreenState extends State<ProfileScreen> {
           ),
           title: Text(_isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'),
           trailing: isFullscreenSupported
-              ? const Icon(Icons.chevron_right, color: kMuted)
-              : const Icon(Icons.add_to_home_screen, color: kMuted, size: 20),
+              ? Icon(Icons.chevron_right, color: kMuted)
+              : Icon(Icons.add_to_home_screen, color: kMuted, size: 20),
           onTap: isFullscreenSupported
               ? () { toggleFullscreen(); setState(() => _isFullscreen = !_isFullscreen); }
               : () => _showInstallPwaSheet(context),
         ),
-        const Divider(height: 1, color: kBorder),
+        Divider(height: 1, color: kBorder),
         ListTile(
-          leading: const Icon(Icons.picture_as_pdf_outlined, color: kPurple),
+          leading: Icon(Icons.picture_as_pdf_outlined, color: kPurple),
           title: const Text('Exportar Relatório'),
           subtitle: const Text('Gera PDF detalhado para análise',
               style: TextStyle(fontSize: 12)),
-          trailing: const Icon(Icons.chevron_right, color: kMuted),
+          trailing: Icon(Icons.chevron_right, color: kMuted),
           onTap: () => showExportSheet(context),
         ),
-        const Divider(height: 1, color: kBorder),
+        Divider(height: 1, color: kBorder),
         ListTile(
-          leading: const Icon(Icons.calculate_outlined, color: kPurple),
+          leading: Icon(Icons.calculate_outlined, color: kPurple),
           title: const Text('Simulador de Compras'),
           subtitle: const Text('Impacto no fluxo de caixa',
               style: TextStyle(fontSize: 12)),
-          trailing: const Icon(Icons.chevron_right, color: kMuted),
+          trailing: Icon(Icons.chevron_right, color: kMuted),
           onTap: () => showSimulatorSheet(context),
         ),
-        const Divider(height: 1, color: kBorder),
+        Divider(height: 1, color: kBorder),
         ListTile(
-          leading: const Icon(Icons.info_outline, color: kMuted),
+          leading: Icon(Icons.info_outline, color: kMuted),
           title: const Text('Versao', style: TextStyle()),
-          trailing: const Text('2.0.0', style: TextStyle(color: kMuted)),
+          trailing: Text('2.0.0', style: TextStyle(color: kMuted)),
         ),
       ])),
       const SizedBox(height: 16),
@@ -1820,7 +1820,7 @@ class ProfileScreenState extends State<ProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar', style: TextStyle(color: kMuted)),
+            child: Text('Cancelar', style: TextStyle(color: kMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -1861,7 +1861,7 @@ class ProfileScreenState extends State<ProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar', style: TextStyle(color: kMuted)),
+              child: Text('Cancelar', style: TextStyle(color: kMuted)),
             ),
             ElevatedButton(
               onPressed: confirmCtrl.text.trim() == 'RESETAR'
@@ -1933,7 +1933,7 @@ class _PwaStep extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                Text(sub, style: const TextStyle(fontSize: 11, color: kMuted)),
+                Text(sub, style: TextStyle(fontSize: 11, color: kMuted)),
               ],
             ),
           ),

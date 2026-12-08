@@ -84,7 +84,7 @@ class TransactionsScreenState extends State<TransactionsScreen> {
         ),
       Expanded(
         child: _loading
-          ? const Center(child: CircularProgressIndicator(color: kPurple))
+          ? Center(child: CircularProgressIndicator(color: kPurple))
           : _txs.isEmpty
             ? const EmptyState(icon: Icons.receipt_long_outlined, message: 'Nenhum lancamento neste mes')
             : RefreshIndicator(
@@ -272,7 +272,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   initialDate: DateTime.tryParse(dateStr) ?? DateTime.now(),
                   firstDate: DateTime(2020), lastDate: DateTime(2035),
                   builder: (c, child) => Theme(
-                    data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+                    data: Theme.of(c).copyWith(colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
                     child: child!));
                 if (picked != null && ctx.mounted) setSt(() => dateStr = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}');
               },
@@ -282,7 +282,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   border: Border.all(color: kBorder),
                   borderRadius: BorderRadius.circular(10)),
                 child: Row(children: [
-                  const Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
+                  Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
                   const SizedBox(width: 10),
                   Text('Inicio: $dateStr'),
                 ]),
@@ -397,7 +397,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   firstDate: DateTime(2020),
                   lastDate: DateTime(2035),
                   builder: (c, child) => Theme(
-                    data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+                    data: Theme.of(c).copyWith(colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
                     child: child!),
                 );
                 if (picked != null && ctx.mounted) {
@@ -406,8 +406,8 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
               },
               decoration: InputDecoration(
                 labelText: selCard != null ? 'Vencimento da 1ª parcela' : 'Início',
-                prefixIcon: const Icon(Icons.calendar_today_outlined, color: kMuted),
-                suffixIcon: const Icon(Icons.edit_calendar_outlined, color: kMuted),
+                prefixIcon: Icon(Icons.calendar_today_outlined, color: kMuted),
+                suffixIcon: Icon(Icons.edit_calendar_outlined, color: kMuted),
               ),
             ),
             const SizedBox(height: 12),
@@ -457,9 +457,9 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Parcelamentos', style: TextStyle(fontSize: 16)), elevation: 0,
-      bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
+      bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
     body: _loading
-      ? const Center(child: CircularProgressIndicator(color: kPurple))
+      ? Center(child: CircularProgressIndicator(color: kPurple))
       : _items.isEmpty
         ? const EmptyState(icon: Icons.credit_card_outlined, message: 'Nenhum parcelamento')
         : RefreshIndicator(
@@ -483,11 +483,11 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                           Row(children: [
                             Expanded(child: Text(inst.description,
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
-                            Text(inst.categoryName ?? '', style: const TextStyle(fontSize: 11, color: kMuted)),
+                            Text(inst.categoryName ?? '', style: TextStyle(fontSize: 11, color: kMuted)),
                           ]),
                           const SizedBox(height: 4),
                           Text('${fmtCurrency(inst.totalAmount)} • ${inst.totalParcelas}x de ${fmtCurrency(inst.installmentAmount)}',
-                              style: const TextStyle(fontSize: 12, color: kMuted)),
+                              style: TextStyle(fontSize: 12, color: kMuted)),
                           const SizedBox(height: 8),
                           if (snap.hasError)
                             const Text('Não foi possível carregar as parcelas.', style: TextStyle(color: kRed))
@@ -508,7 +508,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                             const SizedBox(width: 8),
                             Expanded(child: OutlinedButton(
                               onPressed: busy ? null : () => _editInstallment(inst),
-                              style: OutlinedButton.styleFrom(side: const BorderSide(color: kPurple), foregroundColor: kPurple),
+                              style: OutlinedButton.styleFrom(side: BorderSide(color: kPurple), foregroundColor: kPurple),
                               child: const Text('Editar'),
                             )),
                             const SizedBox(width: 8),
@@ -541,7 +541,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
       border: Border.all(color: color.withOpacity(0.3)),
     ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(fontSize: 10, color: kMuted)),
+      Text(label, style: TextStyle(fontSize: 10, color: kMuted)),
       Text(fmtCurrency(val), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
     ]),
   );

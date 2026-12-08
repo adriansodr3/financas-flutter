@@ -178,7 +178,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                   border: Border.all(color: kBorder),
                   borderRadius: BorderRadius.circular(10)),
                 child: Row(children: [
-                  const Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
+                  Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
                   const SizedBox(width: 10),
                   Text(DateFormat('dd/MM/yyyy').format(DateTime.parse(dateStr))),
                 ]),
@@ -291,13 +291,13 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                               subtitle: Text(
                                 '${_typeLabel(t)}  •  ${inv['date']}'
                                 '${inv['notes'] != null && (inv['notes'] as String).isNotEmpty ? "\n${inv['notes']}" : ""}',
-                                style: const TextStyle(fontSize: 11, color: kMuted)),
+                                style: TextStyle(fontSize: 11, color: kMuted)),
                               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Text(fmt.format((inv['amount'] as num).toDouble()),
                                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
                                 const SizedBox(width: 4),
                                 IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: kMuted, size: 20),
+                                  icon: Icon(Icons.delete_outline, color: kMuted, size: 20),
                                   onPressed: _deleting ? null : () => _delete(inv),
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(),
@@ -320,7 +320,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
   Widget _card(String label, double val, Color color, BuildContext context) => Card(
     child: Padding(padding: const EdgeInsets.all(12), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: kMuted, letterSpacing: 0.8)),
+        Text(label, style: TextStyle(fontSize: 10, color: kMuted, letterSpacing: 0.8)),
         const SizedBox(height: 4),
         Text(NumberFormat.currency(locale:'pt_BR', symbol:'R\$').format(val),
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),

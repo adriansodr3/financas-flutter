@@ -81,7 +81,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
       helpText: label,
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+          colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)),
         child: child!,
       ),
     );
@@ -140,7 +140,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cadastrar', style: TextStyle(color: kPurple)),
+            child: Text('Cadastrar', style: TextStyle(color: kPurple)),
           ),
         ],
       ),
@@ -321,7 +321,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
                     child: Text(
                       'Vencimento sugerido com base no dia ${_selectedCard!.billingDay} do cartão. '
                       'Você pode ajustar abaixo.',
-                      style: const TextStyle(fontSize: 11, color: kMuted),
+                      style: TextStyle(fontSize: 11, color: kMuted),
                     ),
                   ),
               ],
@@ -339,8 +339,8 @@ class _TxFormSheetState extends State<TxFormSheet> {
               labelText: _isCreditCard ? 'Vencimento da fatura' : 'Data',
               hintText: _isCreditCard
                   ? 'Define em qual mês entra nos relatórios' : null,
-              prefixIcon: const Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
-              suffixIcon: const Icon(Icons.edit_calendar_outlined, color: kMuted, size: 18),
+              prefixIcon: Icon(Icons.calendar_today_outlined, color: kMuted, size: 18),
+              suffixIcon: Icon(Icons.edit_calendar_outlined, color: kMuted, size: 18),
             ),
           ),
           if (_isCreditCard)

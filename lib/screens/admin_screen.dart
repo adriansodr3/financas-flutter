@@ -98,7 +98,7 @@ class _MenuCard extends StatelessWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 3),
-              Text(subtitle, style: const TextStyle(fontSize: 12, color: kMuted)),
+              Text(subtitle, style: TextStyle(fontSize: 12, color: kMuted)),
             ])),
             Icon(Icons.chevron_right, color: kMuted),
           ]),
@@ -177,7 +177,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar', style: TextStyle(color: kMuted))),
+            child: Text('Cancelar', style: TextStyle(color: kMuted))),
           ElevatedButton.icon(
             icon: const Icon(Icons.send_outlined, size: 16),
             label: const Text('Enviar convite'),
@@ -269,12 +269,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           child: Divider(height: 1, color: Theme.of(context).dividerColor)),
       ),
       body: _loading
-        ? const Center(child: CircularProgressIndicator(color: kPurple))
+        ? Center(child: CircularProgressIndicator(color: kPurple))
         : _error != null
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.error_outline, color: kRed, size: 48),
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: kMuted, fontSize: 13), textAlign: TextAlign.center),
+              Text(_error!, style: TextStyle(color: kMuted, fontSize: 13), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton.icon(onPressed: _load,
                 icon: const Icon(Icons.refresh), label: const Text('Tentar novamente')),
@@ -318,7 +318,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             ]),
                             const SizedBox(height: 2),
                             Text('Criado: ${_fmt(u['created_at'])}  •  Último acesso: ${_fmt(u['last_sign_in_at'])}',
-                              style: const TextStyle(fontSize: 11, color: kMuted)),
+                              style: TextStyle(fontSize: 11, color: kMuted)),
                           ])),
                         ]),
                         if (!isAdmin) ...[
@@ -403,7 +403,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.error_outline, color: kRed, size: 48),
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: kMuted, fontSize: 12), textAlign: TextAlign.center),
+              Text(_error!, style: TextStyle(color: kMuted, fontSize: 12), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton.icon(onPressed: _load,
                 icon: const Icon(Icons.refresh), label: const Text('Tentar novamente')),
@@ -430,7 +430,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
                     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         Text(_fmtBytes(total), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c)),
-                        Text('de ${_fmtBytes(limit)}', style: const TextStyle(fontSize: 14, color: kMuted)),
+                        Text('de ${_fmtBytes(limit)}', style: TextStyle(fontSize: 14, color: kMuted)),
                       ]),
                       const SizedBox(height: 8),
                       ClipRRect(
@@ -475,7 +475,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
                           Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
                           Text('${e.value}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
                           const SizedBox(width: 4),
-                          const Text('registros', style: TextStyle(fontSize: 11, color: kMuted)),
+                          Text('registros', style: TextStyle(fontSize: 11, color: kMuted)),
                         ]),
                       );
                     }).toList();
@@ -483,7 +483,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
                 ]))),
                 const SizedBox(height: 12),
                 Card(child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-                  const Icon(Icons.info_outline, color: kMuted, size: 18),
+                  Icon(Icons.info_outline, color: kMuted, size: 18),
                   const SizedBox(width: 10),
                   const Expanded(child: Text('Plano Free Supabase: 500 MB de banco de dados',
                     style: TextStyle(fontSize: 12, color: kMuted))),
@@ -589,7 +589,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
           decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
           child: Icon(icon, color: color, size: 22)),
         const SizedBox(width: 14),
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 13, color: kMuted))),
+        Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: kMuted))),
         Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: color)),
       ]),
     ));
@@ -719,7 +719,7 @@ class _AdminPendingScreenState extends State<AdminPendingScreen> {
                           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(u['email'] as String? ?? '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 2),
-                            Text('Cadastrado em: ${_fmt(u["created_at"])}', style: const TextStyle(fontSize: 11, color: kMuted)),
+                            Text('Cadastrado em: ${_fmt(u["created_at"])}', style: TextStyle(fontSize: 11, color: kMuted)),
                           ])),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

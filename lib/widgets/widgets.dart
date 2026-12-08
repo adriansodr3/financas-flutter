@@ -28,7 +28,7 @@ class SummaryCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(label,
-                  style: const TextStyle(fontSize: 9, color: kMuted, letterSpacing: 0.6),
+                  style: TextStyle(fontSize: 9, color: kMuted, letterSpacing: 0.6),
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
               FittedBox(
@@ -65,7 +65,7 @@ class ExpensePaymentSummary extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
           child: Text(
             '${fmtCurrency(totals.unclassified)} em despesas antigas sem status. Toque em uma para classificar.',
-            style: const TextStyle(fontSize: 12, color: kMuted),
+            style: TextStyle(fontSize: 12, color: kMuted),
           ),
         ),
     ],
@@ -114,7 +114,7 @@ class TxTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}',
-                      style: const TextStyle(fontSize: 11, color: kMuted),
+                      style: TextStyle(fontSize: 11, color: kMuted),
                     ),
                     if (tx.paymentLabel != null) ...[
                       const SizedBox(height: 2),
@@ -232,7 +232,7 @@ Future<bool?> confirmSheet(
               style: const TextStyle(
                   fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(body, style: const TextStyle(color: kMuted)),
+          Text(body, style: TextStyle(color: kMuted)),
           const SizedBox(height: 24),
           Row(
             children: [
@@ -240,7 +240,7 @@ Future<bool?> confirmSheet(
                 child: OutlinedButton(
                   onPressed: () => Navigator.pop(context, false),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: kBorder),
+                    side: BorderSide(color: kBorder),
                     foregroundColor: kText,
                   ),
                   child: const Text('Cancelar'),
@@ -306,7 +306,7 @@ class EmptyState extends StatelessWidget {
           Icon(icon, size: 56, color: kMuted),
           const SizedBox(height: 12),
           Text(message,
-              style: const TextStyle(color: kMuted, fontSize: 14),
+              style: TextStyle(color: kMuted, fontSize: 14),
               textAlign: TextAlign.center),
         ],
       ),

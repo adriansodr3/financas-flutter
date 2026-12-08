@@ -64,10 +64,11 @@ Future<void> main() async {
 
   await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseKey);
 
-  // Carregar tema salvo
+  // Carregar tema salvo e aplicar cores globais imediatamente
   final prefs = await SharedPreferences.getInstance();
   final savedTheme = prefs.getString(_kThemePrefKey);
   if (savedTheme != null) themeNotifier.value = savedTheme;
+  applyThemeColors(themeById(themeNotifier.value));
 
   runApp(const FinancasApp());
 }
@@ -78,12 +79,16 @@ class FinancasApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: themeNotifier,
-      builder: (_, themeId, __) => MaterialApp(
+      builder: (_, themeId, __) {
+        final cfg = themeById(themeId);
+        applyThemeColors(cfg);   // atualiza kBg, kPurple, etc. antes do rebuild
+        return MaterialApp(
         title: 'Finanças Pessoais',
-        theme: buildTheme(themeById(themeId)),
+        theme: buildTheme(cfg),
         debugShowCheckedModeBanner: false,
         home: const _AuthGate(),
-      ),
+      );
+      },
     );
   }
 }

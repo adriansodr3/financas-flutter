@@ -129,7 +129,7 @@ class _CategoryPickerState extends State<CategorySelector> {
               Row(children: [
                 const Expanded(child: Text('Nova Categoria',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                IconButton(icon: const Icon(Icons.close, color: kMuted), onPressed: () => Navigator.pop(ctx)),
+                IconButton(icon: Icon(Icons.close, color: kMuted), onPressed: () => Navigator.pop(ctx)),
               ]),
               const SizedBox(height: 12),
               TextField(
@@ -140,7 +140,7 @@ class _CategoryPickerState extends State<CategorySelector> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Icone', style: TextStyle(fontSize: 12, color: kMuted)),
+              Text('Icone', style: TextStyle(fontSize: 12, color: kMuted)),
               const SizedBox(height: 8),
               SizedBox(
                 height: 160,
@@ -218,7 +218,7 @@ class _CategoryPickerState extends State<CategorySelector> {
   Widget build(BuildContext context) {
     final color = widget.type == 'income' ? kGreen : kRed;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Categoria', style: TextStyle(fontSize: 12, color: kMuted)),
+      Text('Categoria', style: TextStyle(fontSize: 12, color: kMuted)),
       const SizedBox(height: 6),
       if (_loading) const LinearProgressIndicator(),
       if (_loadError != null)

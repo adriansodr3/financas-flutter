@@ -161,7 +161,7 @@ class FixedScreenState extends State<FixedScreen> {
           mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Editar Fixo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('Novos valores aplicam do mês atual em diante.', style: TextStyle(fontSize: 12, color: kMuted)),
+          Text('Novos valores aplicam do mês atual em diante.', style: TextStyle(fontSize: 12, color: kMuted)),
           const SizedBox(height: 16),
           TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descricao')),
           const SizedBox(height: 12),
@@ -289,15 +289,15 @@ class FixedScreenState extends State<FixedScreen> {
               final picked = await showDatePicker(context: ctx,
                 initialDate: DateTime.tryParse(dateStr) ?? DateTime.now(),
                 firstDate: DateTime(2020), lastDate: DateTime(2035),
-                builder: (c, child) => Theme(data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)), child: child!));
+                builder: (c, child) => Theme(data: Theme.of(c).copyWith(colorScheme: ColorScheme.dark(primary: kPurple, surface: kSurface)), child: child!));
               if (picked != null && ctx.mounted) setSt(() => dateStr = '${picked.year}-${picked.month.toString().padLeft(2,'0')}-01');
             },
             child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(10), border: Border.all(color: kBorder)),
               child: Row(children: [
-                const Icon(Icons.calendar_today_outlined, color: kMuted, size: 18), const SizedBox(width: 10),
+                Icon(Icons.calendar_today_outlined, color: kMuted, size: 18), SizedBox(width: 10),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Valido a partir de', style: TextStyle(fontSize: 11, color: kMuted)),
+                  Text('Valido a partir de', style: TextStyle(fontSize: 11, color: kMuted)),
                   Text(DateFormat('MM/yyyy').format(DateTime.parse(dateStr)), style: const TextStyle()),
                 ]),
               ])),
@@ -404,20 +404,20 @@ class FixedScreenState extends State<FixedScreen> {
             ],
           ),
         ],
-        bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder)),
+        bottom: PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: kBorder)),
       ),
       body: Column(children: [
         if (_filterCat != null)
-          Container(color: kPurple.withOpacity(0.1), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          Container(color: kPurple.withOpacity(0.1), padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(children: [
-              const Icon(Icons.filter_alt, color: kPurple, size: 16),
+              Icon(Icons.filter_alt, color: kPurple, size: 16),
               const SizedBox(width: 6),
-              Expanded(child: Text('Filtro: $_filterCat', style: const TextStyle(color: kPurple, fontSize: 12))),
+              Expanded(child: Text('Filtro: $_filterCat', style: TextStyle(color: kPurple, fontSize: 12))),
               GestureDetector(onTap: () => setState(() => _filterCat = null),
-                  child: const Icon(Icons.close, color: kPurple, size: 16)),
+                  child: Icon(Icons.close, color: kPurple, size: 16)),
             ])),
         Expanded(child: _loading
-          ? const Center(child: CircularProgressIndicator(color: kPurple))
+          ? Center(child: CircularProgressIndicator(color: kPurple))
           : _filtered.isEmpty
             ? const EmptyState(icon: Icons.push_pin_outlined, message: 'Nenhum fixo cadastrado')
             : RefreshIndicator(onRefresh: load, color: kPurple, child: ListView.builder(
@@ -454,13 +454,13 @@ class FixedScreenState extends State<FixedScreen> {
                         subtitle: Text(
                           '${f.categoryName ?? "—"}  •  ${fmtCurrency(f.amount)}/mes'
                           '${f.dueDay != null ? "  •  dia ${f.dueDay}" : ""}',
-                          style: const TextStyle(fontSize: 12, color: kMuted)),
+                          style: TextStyle(fontSize: 12, color: kMuted)),
                         trailing: PopupMenuButton<String>(
-                          icon: const Icon(Icons.more_vert, color: kMuted),
+                          icon: Icon(Icons.more_vert, color: kMuted),
                           color: kSurface,
                           onSelected: (v) { if(v=='edit') _editFixed(f); else _deactivateForward(f); },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: kPurple, size: 18), SizedBox(width: 8), Text('Editar', style: TextStyle())])),
+                            PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: kPurple, size: 18), SizedBox(width: 8), Text('Editar', style: TextStyle())])),
                             const PopupMenuItem(value: 'del',  child: Row(children: [Icon(Icons.delete_outline, color: kRed, size: 18), SizedBox(width: 8), Text('Desativar', style: TextStyle(color: kRed))])),
                           ],
                         ),
@@ -485,7 +485,7 @@ class FixedScreenState extends State<FixedScreen> {
               )),
         ),
       ]),
-      floatingActionButton: FloatingActionButton(backgroundColor: kPurple, onPressed: _addFixed, child: const Icon(Icons.add)),
+      floatingActionButton: FloatingActionButton(backgroundColor: kPurple, onPressed: _addFixed, child: Icon(Icons.add)),
     );
   }
 }
