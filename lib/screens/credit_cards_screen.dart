@@ -21,6 +21,7 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
   List<CreditCard> _cards = [];
   bool _loading = true;
   bool _showArchived = false;
+  ({double paid, double open, double upcoming})? _totals;
 
   @override
   void initState() {
@@ -31,9 +32,17 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
   Future<void> load() async {
     if (!mounted) return;
     setState(() => _loading = true);
+    final now = DateTime.now();
     try {
-      final cards = await DB.getCreditCards(includeArchived: _showArchived);
-      if (mounted) setState(() { _cards = cards; _loading = false; });
+      final results = await Future.wait([
+        DB.getCreditCards(includeArchived: _showArchived),
+        DB.getCardsTotals(year: now.year, month: now.month),
+      ]);
+      if (mounted) setState(() {
+        _cards  = results[0] as List<CreditCard>;
+        _totals = results[1] as ({double paid, double open, double upcoming});
+        _loading = false;
+      });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -108,17 +117,25 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
           ? const Center(child: CircularProgressIndicator(color: kPurple))
           : _cards.isEmpty
               ? _EmptyCards(onAdd: _openForm)
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
-                  itemCount: _cards.length,
-                  itemBuilder: (_, i) => _CardTile(
-                    card: _cards[i],
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => CardDetailScreen(card: _cards[i]))),
-                    onEdit: () => _openForm(_cards[i]),
-                    onArchive: () => _archive(_cards[i]),
+              : CustomScrollView(slivers: [
+                  // ── Resumo do mês ──
+                  if (_totals != null) SliverToBoxAdapter(
+                    child: _CardsSummary(totals: _totals!),
                   ),
-                ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
+                    sliver: SliverList(delegate: SliverChildBuilderDelegate(
+                      (_, i) => _CardTile(
+                        card: _cards[i],
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => CardDetailScreen(card: _cards[i]))),
+                        onEdit: () => _openForm(_cards[i]),
+                        onArchive: () => _archive(_cards[i]),
+                      ),
+                      childCount: _cards.length,
+                    )),
+                  ),
+                ]),
       floatingActionButton: FloatingActionButton(
         onPressed: _openForm,
         backgroundColor: kPurple,
@@ -126,6 +143,93 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
       ),
     );
   }
+}
+
+// ── Resumo mensal dos cartões ─────────────────────────────────
+
+class _CardsSummary extends StatelessWidget {
+  final ({double paid, double open, double upcoming}) totals;
+  const _CardsSummary({required this.totals});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final months = ['Jan','Fev','Mar','Abr','Mai','Jun',
+                    'Jul','Ago','Set','Out','Nov','Dez'];
+    final label = '${months[now.month - 1]}/${now.year}';
+    final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text('Resumo · $label',
+              style: const TextStyle(fontSize: 13, color: kMuted,
+                  fontWeight: FontWeight.w600, letterSpacing: 0.4)),
+        ),
+        Row(children: [
+          Expanded(child: _SummaryChip(
+            label: 'Pago',
+            amount: totals.paid,
+            color: kGreen,
+            icon: Icons.check_circle_outline,
+            fmt: fmt,
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: _SummaryChip(
+            label: 'Em aberto',
+            amount: totals.open,
+            color: kRed,
+            icon: Icons.error_outline,
+            fmt: fmt,
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: _SummaryChip(
+            label: 'A vencer',
+            amount: totals.upcoming,
+            color: kOrange,
+            icon: Icons.schedule_outlined,
+            fmt: fmt,
+          )),
+        ]),
+        const SizedBox(height: 8),
+        const Divider(height: 1),
+      ]),
+    );
+  }
+}
+
+class _SummaryChip extends StatelessWidget {
+  final String label;
+  final double amount;
+  final Color color;
+  final IconData icon;
+  final NumberFormat fmt;
+  const _SummaryChip({required this.label, required this.amount,
+      required this.color, required this.icon, required this.fmt});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+    decoration: BoxDecoration(
+      color: color.withOpacity(0.08),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: color.withOpacity(0.25)),
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 11, color: color,
+            fontWeight: FontWeight.w600)),
+      ]),
+      const SizedBox(height: 4),
+      Text(fmt.format(amount),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          overflow: TextOverflow.ellipsis),
+    ]),
+  );
 }
 
 // ── Tile de um cartão ─────────────────────────────────────────

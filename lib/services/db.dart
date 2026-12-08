@@ -959,6 +959,92 @@ class DB {
     return (data as List).map((m) => Transaction.fromMap(m)).toList();
   }
 
+  /// Totais agregados de todos os cartões do usuário em um mês.
+  /// Retorna {paid, open, upcoming} em valor absoluto.
+  static Future<({double paid, double open, double upcoming})>
+      getCardsTotals({required int year, required int month}) async {
+    final start = '$year-${month.toString().padLeft(2, '0')}-01';
+    final endM  = month == 12 ? 1 : month + 1;
+    final endY  = month == 12 ? year + 1 : year;
+    final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+    final today = DateTime.now();
+
+    final data = await _sb
+        .from('transactions')
+        .select('amount, is_paid, date')
+        .eq('user_id', uid)
+        .eq('type', 'expense')
+        .not('credit_card_id', 'is', null)
+        .gte('date', start)
+        .lt('date', end) as List;
+
+    double paid = 0, open = 0, upcoming = 0;
+    for (final row in data) {
+      final amt  = (row['amount'] as num).toDouble();
+      final ip   = row['is_paid'] as bool?;
+      final date = DateTime.tryParse(row['date'] as String? ?? '');
+      if (ip == true) {
+        paid += amt;
+      } else if (date != null && date.isAfter(today)) {
+        upcoming += amt;
+      } else {
+        open += amt;
+      }
+    }
+    return (paid: paid, open: open, upcoming: upcoming);
+  }
+
+  /// Busca todas as transações do usuário em um intervalo de datas.
+  /// Usado pelo exportador de relatório.
+  static Future<List<Transaction>> getTransactionsByRange(
+      String dateFrom, String dateTo) async {
+    final to = DateTime.tryParse(dateTo);
+    final toExclusive = to != null
+        ? to.add(const Duration(days: 1)).toIso8601String().substring(0, 10)
+        : dateTo;
+
+    final data = await _sb
+        .from('transactions')
+        .select('*, categories(name, icon, color), credit_cards(name)')
+        .eq('user_id', uid)
+        .gte('date', dateFrom)
+        .lt('date', toExclusive)
+        .order('date', ascending: true)
+        .order('created_at', ascending: true) as List;
+    return data.map((m) => Transaction.fromMap(m)).toList();
+  }
+
+  /// Fluxo mensal projetado para os próximos [months] meses a partir de [from].
+  /// Retorna lista [{year, month, income, expenses}] com transações já lançadas
+  /// + fixos que ainda não foram materializados.
+  static Future<List<Map<String, dynamic>>> getMonthlyFlow(
+      DateTime from, {int months = 6}) async {
+    final result = <Map<String, dynamic>>[];
+    for (int i = 0; i < months; i++) {
+      final raw = from.month + i;
+      final y = from.year + (raw - 1) ~/ 12;
+      final m = ((raw - 1) % 12) + 1;
+      final txs = await getTransactions(y, m);
+      double inc = 0, exp = 0;
+      for (final t in txs) {
+        if (t.type == 'income') inc += t.amount;
+        else exp += t.amount;
+      }
+      result.add({'year': y, 'month': m, 'income': inc, 'expenses': exp});
+    }
+    return result;
+  }
+
+  /// Busca todos os fixos ativos (incluindo inativos).
+  static Future<List<FixedExpense>> getAllFixed() async {
+    final data = await _sb
+        .from('fixed_expenses')
+        .select('*, categories(name, icon, color)')
+        .eq('user_id', uid)
+        .order('valid_from', ascending: true) as List;
+    return data.map((m) => FixedExpense.fromMap(m)).toList();
+  }
+
   // ── Push Subscriptions ───────────────────────────────────
 
   static Future<void> savePushSubscription({

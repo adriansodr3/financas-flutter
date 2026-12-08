@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'admin_screen.dart';
+import 'export_simulator_screen.dart';
 import '../main.dart' show themeNotifier, setTheme;
 import '../utils/fullscreen.dart';
 import '../models/models.dart';
@@ -1741,6 +1742,24 @@ class ProfileScreenState extends State<ProfileScreen> {
           onTap: isFullscreenSupported
               ? () { toggleFullscreen(); setState(() => _isFullscreen = !_isFullscreen); }
               : () => _showInstallPwaSheet(context),
+        ),
+        const Divider(height: 1, color: kBorder),
+        ListTile(
+          leading: const Icon(Icons.picture_as_pdf_outlined, color: kPurple),
+          title: const Text('Exportar Relatório'),
+          subtitle: const Text('Gera PDF detalhado para análise',
+              style: TextStyle(fontSize: 12)),
+          trailing: const Icon(Icons.chevron_right, color: kMuted),
+          onTap: () => showExportSheet(context),
+        ),
+        const Divider(height: 1, color: kBorder),
+        ListTile(
+          leading: const Icon(Icons.calculate_outlined, color: kPurple),
+          title: const Text('Simulador de Compras'),
+          subtitle: const Text('Impacto no fluxo de caixa',
+              style: TextStyle(fontSize: 12)),
+          trailing: const Icon(Icons.chevron_right, color: kMuted),
+          onTap: () => showSimulatorSheet(context),
         ),
         const Divider(height: 1, color: kBorder),
         ListTile(
