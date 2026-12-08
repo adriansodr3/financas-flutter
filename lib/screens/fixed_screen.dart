@@ -219,14 +219,20 @@ class FixedScreenState extends State<FixedScreen> {
     String selType = 'expense';
     int categoryRevision = 0;
     Category? selCat;
+    CreditCard? selCard;
+    List<CreditCard> availableCards = [];
     bool saving = false;
     String? formError;
+
+    // Carrega cartões disponíveis
+    try { availableCards = await DB.getCreditCards(); } catch (_) {}
 
     void setType(StateSetter setSt, String type) {
       if (type == selType) return;
       setSt(() {
         selType = type;
         selCat = null;
+        selCard = null;
         categoryRevision++;
       });
     }
@@ -304,6 +310,23 @@ class FixedScreenState extends State<FixedScreen> {
               if (pickerRevision == categoryRevision) selCat = category;
             },
           ),
+          // ── Cartão de crédito (apenas despesas) ──
+          if (selType == 'expense' && availableCards.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<CreditCard?>(
+              value: selCard,
+              decoration: const InputDecoration(
+                labelText: 'Cartão de crédito (opcional)',
+                prefixIcon: Icon(Icons.credit_card_outlined, size: 18),
+              ),
+              dropdownColor: kSurface,
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Nenhum')),
+                ...availableCards.map((c) => DropdownMenuItem(value: c, child: Text(c.name))),
+              ],
+              onChanged: (c) => setSt(() => selCard = c),
+            ),
+          ],
           const SizedBox(height: 20),
           if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
             child: Text(formError!, style: const TextStyle(color: kRed))),
@@ -323,6 +346,7 @@ class FixedScreenState extends State<FixedScreen> {
                   type: selType, amount: amt, description: desc,
                   categoryId: selCat?.type == selType ? selCat?.id : null,
                   validFrom: dateStr, dueDay: dd,
+                  creditCardId: selCard?.id,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) await load();

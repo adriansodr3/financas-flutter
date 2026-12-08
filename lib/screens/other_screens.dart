@@ -329,8 +329,11 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
 
   Future<void> _addInstallment() async {
     Category? selCat;
+    CreditCard? selCard;
+    List<CreditCard> availableCards = [];
     bool saving = false;
     String? formError;
+    try { availableCards = await DB.getCreditCards(); } catch (_) {}
     final descCtrl  = TextEditingController();
     final instCtrl  = TextEditingController();
     final parcCtrl  = TextEditingController();
@@ -385,9 +388,26 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
             const SizedBox(height: 12),
             CategorySelector(
               type: 'expense',
-              
+
               onChanged: (c) { selCat = c; },
             ),
+            // ── Cartão de crédito ──
+            if (availableCards.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<CreditCard?>(
+                value: selCard,
+                decoration: const InputDecoration(
+                  labelText: 'Cartão de crédito (opcional)',
+                  prefixIcon: Icon(Icons.credit_card_outlined, size: 18),
+                ),
+                dropdownColor: kSurface,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Nenhum')),
+                  ...availableCards.map((c) => DropdownMenuItem(value: c, child: Text(c.name))),
+                ],
+                onChanged: (c) => setSt(() => selCard = c),
+              ),
+            ],
             const SizedBox(height: 16),
             if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
               child: Text(formError!, style: const TextStyle(color: kRed))),
@@ -405,6 +425,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   await DB.createInstallment(
                     description: desc, totalAmount: inst * n, nParcelas: n,
                     startDate: dateCtrl.text.trim(), categoryId: selCat?.id,
+                    creditCardId: selCard?.id,
                   );
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 } catch (_) {

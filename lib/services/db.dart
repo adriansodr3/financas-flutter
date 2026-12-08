@@ -248,6 +248,7 @@ class DB {
     String? categoryId,
     String? validFrom,
     int? dueDay,
+    String? creditCardId,
   }) async {
     await _sb.rpc('finops_create_fixed', params: {
       'p_type': type,
@@ -256,6 +257,7 @@ class DB {
       'p_category': categoryId,
       'p_valid_from': validFrom ?? _financeIsoDate(DateTime(DateTime.now().year, DateTime.now().month, 1)),
       'p_due_day': dueDay,
+      if (creditCardId != null) 'p_credit_card': creditCardId,
     });
   }
 
@@ -363,6 +365,7 @@ class DB {
     required int nParcelas,
     required String startDate,
     String? categoryId,
+    String? creditCardId,
   }) async {
     await _sb.rpc('finops_create_installment', params: {
       'p_description': description,
@@ -370,6 +373,7 @@ class DB {
       'p_count': nParcelas,
       'p_start': startDate,
       'p_category': categoryId,
+      if (creditCardId != null) 'p_credit_card': creditCardId,
     });
   }
 
