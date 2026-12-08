@@ -86,7 +86,7 @@ class DB {
     for (var offset = 0; ; offset += pageSize) {
       final data = await _sb
           .from('transactions')
-          .select('*, categories(name, icon, color)')
+          .select('*, categories(name, icon, color), credit_cards(name)')
           .eq('user_id', uid)
           .gte('date', start)
           .lt('date', end)
@@ -143,6 +143,8 @@ class DB {
     String? fixedExpenseId,
     String? installmentId,
     int? installmentNumber,
+    String? creditCardId,
+    String? purchaseDate,
   }) async {
     await _sb.from('transactions').insert({
       'user_id': uid,
@@ -155,6 +157,8 @@ class DB {
       'fixed_expense_id': fixedExpenseId,
       'installment_id': installmentId,
       'installment_number': installmentNumber,
+      'credit_card_id': creditCardId,
+      'purchase_date': purchaseDate,
     });
   }
 
@@ -164,14 +168,22 @@ class DB {
     required String description,
     required String date,
     String? categoryId,
+    // cartão — usar _sentinel para distinguir "não alterar" de "remover"
+    Object? creditCardId = _unset,
+    Object? purchaseDate = _unset,
   }) async {
-    await _sb.from('transactions').update({
+    final Map<String, dynamic> body = {
       'amount': amount,
       'description': description,
       'date': date,
       'category_id': categoryId,
-    }).eq('id', id).eq('user_id', uid);
+    };
+    if (creditCardId != _unset) body['credit_card_id'] = creditCardId;
+    if (purchaseDate  != _unset) body['purchase_date']  = purchaseDate;
+    await _sb.from('transactions').update(body).eq('id', id).eq('user_id', uid);
   }
+
+  static const Object _unset = Object();
 
   static Future<void> deleteTransaction(String id) async {
     await _sb.from('transactions').delete().eq('id', id).eq('user_id', uid);
@@ -869,6 +881,64 @@ class DB {
       'p_id': id,
     });
     return result as String;
+  }
+
+  // ── Credit Cards ─────────────────────────────────────────
+
+  static Future<List<CreditCard>> getCreditCards({bool includeArchived = false}) async {
+    var q = _sb.from('credit_cards').select().eq('user_id', uid);
+    if (!includeArchived) q = q.eq('archived', false);
+    final data = await q.order('name', ascending: true);
+    return (data as List).map((m) => CreditCard.fromMap(m)).toList();
+  }
+
+  static Future<void> createCreditCard({
+    required String name,
+    required int billingDay,
+  }) async {
+    await _sb.from('credit_cards').insert({
+      'user_id': uid,
+      'name': name,
+      'billing_day': billingDay,
+    });
+  }
+
+  static Future<void> updateCreditCard({
+    required String id,
+    required String name,
+    required int billingDay,
+  }) async {
+    await _sb.from('credit_cards').update({
+      'name': name,
+      'billing_day': billingDay,
+    }).eq('id', id).eq('user_id', uid);
+  }
+
+  static Future<void> archiveCreditCard(String id, {bool archived = true}) async {
+    await _sb.from('credit_cards')
+        .update({'archived': archived}).eq('id', id).eq('user_id', uid);
+  }
+
+  /// Lançamentos vinculados a um cartão.
+  /// [year]/[month]: filtra pelo mês de vencimento (date). Null = todos.
+  static Future<List<Transaction>> getCardTransactions(
+      String cardId, {int? year, int? month}) async {
+    var q = _sb
+        .from('transactions')
+        .select('*, categories(name, icon, color), credit_cards(name)')
+        .eq('user_id', uid)
+        .eq('credit_card_id', cardId);
+
+    if (year != null && month != null) {
+      final start = '$year-${month.toString().padLeft(2, '0')}-01';
+      final endM  = month == 12 ? 1 : month + 1;
+      final endY  = month == 12 ? year + 1 : year;
+      final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+      q = q.gte('date', start).lt('date', end);
+    }
+
+    final data = await q.order('date', ascending: false).order('created_at', ascending: false);
+    return (data as List).map((m) => Transaction.fromMap(m)).toList();
   }
 
   // ── Push Subscriptions ───────────────────────────────────

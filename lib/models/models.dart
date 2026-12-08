@@ -57,15 +57,18 @@ class Transaction {
   final String type;
   final double amount;
   final String? description;
-  final String date;
+  final String date; // vencimento da fatura / data do lançamento (usado em dashboard/saldo/relatórios)
   final bool isFixed;
   final bool? isPaid; // null: lançamento anterior ao controle de pagamentos
   final String? fixedExpenseId;
   final String? installmentId;
   final int? installmentNumber;
+  final String? creditCardId;   // cartão usado (null = não é compra no cartão)
+  final String? purchaseDate;   // data real da compra (null = não informada)
   // joined
   final String? categoryName;
   final String? categoryIcon;
+  final String? creditCardName; // joined de credit_cards
 
   const Transaction({
     required this.id,
@@ -80,8 +83,11 @@ class Transaction {
     this.fixedExpenseId,
     this.installmentId,
     this.installmentNumber,
+    this.creditCardId,
+    this.purchaseDate,
     this.categoryName,
     this.categoryIcon,
+    this.creditCardName,
   });
 
   factory Transaction.fromMap(Map<String, dynamic> m) => Transaction(
@@ -97,22 +103,82 @@ class Transaction {
         fixedExpenseId: m['fixed_expense_id'] as String?,
         installmentId: m['installment_id'] as String?,
         installmentNumber: m['installment_number'] as int?,
+        creditCardId: m['credit_card_id'] as String?,
+        purchaseDate: m['purchase_date'] as String?,
         categoryName: m['categories'] != null
             ? (m['categories'] as Map)['name'] as String?
             : null,
         categoryIcon: m['categories'] != null
             ? (m['categories'] as Map)['icon'] as String?
             : null,
+        creditCardName: m['credit_cards'] != null
+            ? (m['credit_cards'] as Map)['name'] as String?
+            : null,
       );
 
   bool get isExpense => type == 'expense';
+  bool get isCreditCard => creditCardId != null;
   String? get paymentLabel =>
       !isExpense ? null : isPaid == true ? 'Pago' : isPaid == false ? 'A pagar' : 'Sem status';
 
   String get badge {
     if (isFixed) return ' 📌';
     if (installmentId != null) return ' (${installmentNumber}x)';
+    if (isCreditCard) return ' 💳';
     return '';
+  }
+}
+
+// ── CreditCard ────────────────────────────────────────────────
+
+class CreditCard {
+  final String id;
+  final String userId;
+  final String name;
+  final int billingDay;
+  final bool archived;
+  final String createdAt;
+
+  const CreditCard({
+    required this.id,
+    required this.userId,
+    required this.name,
+    required this.billingDay,
+    required this.archived,
+    required this.createdAt,
+  });
+
+  factory CreditCard.fromMap(Map<String, dynamic> m) => CreditCard(
+        id: m['id'] as String,
+        userId: m['user_id'] as String,
+        name: m['name'] as String,
+        billingDay: m['billing_day'] as int,
+        archived: m['archived'] as bool? ?? false,
+        createdAt: m['created_at'] as String,
+      );
+
+  /// Retorna a data de vencimento sugerida a partir de uma data de compra.
+  /// Regra: primeiro dia de vencimento na data da compra ou depois dela.
+  /// Se o mês não tiver o dia cadastrado, usa o último dia do mês.
+  String suggestBillingDate(DateTime purchaseDate) {
+    // Tenta o mesmo mês
+    final lastOfSameMonth = DateTime(purchaseDate.year, purchaseDate.month + 1, 0).day;
+    final dayInSameMonth  = billingDay.clamp(1, lastOfSameMonth);
+    final candidateSame   = DateTime(purchaseDate.year, purchaseDate.month, dayInSameMonth);
+
+    if (!candidateSame.isBefore(purchaseDate)) {
+      return '${purchaseDate.year}-'
+          '${purchaseDate.month.toString().padLeft(2, '0')}-'
+          '${dayInSameMonth.toString().padLeft(2, '0')}';
+    }
+
+    // Avança para o próximo mês
+    final nextM = purchaseDate.month == 12 ? 1 : purchaseDate.month + 1;
+    final nextY = purchaseDate.month == 12 ? purchaseDate.year + 1 : purchaseDate.year;
+    final lastOfNextMonth = DateTime(nextY, nextM + 1, 0).day;
+    final dayInNextMonth  = billingDay.clamp(1, lastOfNextMonth);
+
+    return '$nextY-${nextM.toString().padLeft(2, '0')}-${dayInNextMonth.toString().padLeft(2, '0')}';
   }
 }
 
