@@ -384,7 +384,7 @@ class _ExportSheetState extends State<_ExportSheet> {
         const Text('Exportar Relatório',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        const Text('Gera um PDF detalhado para análise',
+        Text('Gera um PDF detalhado para análise',
             style: TextStyle(fontSize: 13, color: kMuted)),
         const SizedBox(height: 20),
 
@@ -650,7 +650,7 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
           const Text('Simulador de Compras',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('Veja o impacto no seu fluxo de caixa antes de comprar',
+          Text('Veja o impacto no seu fluxo de caixa antes de comprar',
               style: TextStyle(fontSize: 13, color: kMuted)),
           const SizedBox(height: 20),
 
@@ -715,7 +715,7 @@ class _SimulatorSheetState extends State<_SimulatorSheet> {
           // Resultados
           if (_flow != null) ...[
             const SizedBox(height: 20),
-            const Text('IMPACTO NO FLUXO DE CAIXA',
+            Text('IMPACTO NO FLUXO DE CAIXA',
                 style: TextStyle(fontSize: 11, color: kMuted,
                     fontWeight: FontWeight.w600, letterSpacing: 0.8)),
             const SizedBox(height: 10),

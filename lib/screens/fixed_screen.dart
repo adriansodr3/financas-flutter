@@ -381,7 +381,7 @@ class FixedScreenState extends State<FixedScreen> {
           // Toggle de notificações de vencimento
           if (kIsWeb)
             _notifLoading
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.symmetric(horizontal: 14),
                   child: SizedBox(width: 18, height: 18,
                     child: CircularProgressIndicator(color: kMuted, strokeWidth: 2)))

@@ -206,18 +206,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 border: Border.all(color: kGreen.withOpacity(0.4))),
               child: const Icon(Icons.lock_open_outlined, color: kGreen, size: 36)),
             const SizedBox(height: 20),
-            const Text('Bem-vindo ao Finanças Pessoais!',
+            Text('Bem-vindo ao Finanças Pessoais!',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kText),
                 textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            const Text('Você recebeu um convite.\nDefina sua senha para acessar o app.',
+            Text('Você recebeu um convite.\nDefina sua senha para acessar o app.',
                 style: TextStyle(fontSize: 13, color: kMuted),
                 textAlign: TextAlign.center),
             const SizedBox(height: 40),
             TextField(
               controller: _passCtrl,
               obscureText: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Nova senha',
                 prefixIcon: Icon(Icons.lock_outlined, color: kMuted)),
             ),
@@ -225,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
             TextField(
               controller: _pass2Ctrl,
               obscureText: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Confirmar senha',
                 prefixIcon: Icon(Icons.lock_outline, color: kMuted)),
             ),
@@ -270,10 +270,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 border: Border.all(color: kPurple.withOpacity(0.4))),
               child: Icon(Icons.account_balance_wallet_outlined, color: kPurple, size: 36)),
             const SizedBox(height: 20),
-            const Text('Finanças Pessoais',
+            Text('Finanças Pessoais',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: kText)),
             const SizedBox(height: 4),
-            const Text('Controle financeiro com sync em nuvem',
+            Text('Controle financeiro com sync em nuvem',
                 style: TextStyle(fontSize: 13, color: kMuted)),
             const SizedBox(height: 40),
             AutofillGroup(child: Column(children: [
@@ -282,7 +282,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Email',
                   prefixIcon: Icon(Icons.email_outlined, color: kMuted)),
               ),
@@ -293,7 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 autofillHints: const [AutofillHints.password],
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Senha',
                   prefixIcon: Icon(Icons.lock_outlined, color: kMuted)),
               ),
@@ -306,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextField(
                         controller: _pass2Ctrl,
                         obscureText: true,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Confirmar Senha',
                           prefixIcon: Icon(Icons.lock_outline, color: kMuted)),
                       ),

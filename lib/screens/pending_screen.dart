@@ -23,11 +23,11 @@ class PendingApprovalScreen extends StatelessWidget {
                   border: Border.all(color: kOrange.withOpacity(0.4), width: 2)),
                 child: const Icon(Icons.hourglass_top_outlined, color: kOrange, size: 44)),
               const SizedBox(height: 28),
-              const Text('Aguardando aprovação',
+              Text('Aguardando aprovação',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: kText),
                 textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Seu cadastro está em análise.\n\nO administrador será notificado e liberará seu acesso em breve.',
                 style: TextStyle(fontSize: 14, color: kMuted, height: 1.5),
                 textAlign: TextAlign.center),
@@ -38,7 +38,7 @@ class PendingApprovalScreen extends StatelessWidget {
                   color: kCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: kBorder)),
-                child: const Row(children: [
+                child: Row(children: [
                   Icon(Icons.info_outline, color: kMuted, size: 18),
                   SizedBox(width: 10),
                   Expanded(child: Text(

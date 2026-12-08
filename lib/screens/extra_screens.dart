@@ -1419,7 +1419,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                 child: Icon(Icons.add_to_home_screen, color: kPurple, size: 24),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Tela cheia no iPhone',
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -1429,7 +1429,7 @@ class ProfileScreenState extends State<ProfileScreen> {
               ),
             ]),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Para usar o app em tela cheia no seu iPhone, adicione-o à tela de início. '
               'Depois é só abrir por lá e ele fica sem barra do navegador.',
               style: TextStyle(fontSize: 14, color: kMuted, height: 1.5),
@@ -1563,14 +1563,14 @@ class ProfileScreenState extends State<ProfileScreen> {
                     controller: scrollCtrl,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                     children: [
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(4, 0, 0, 8),
                         child: Text('ESCUROS',
                           style: TextStyle(fontSize: 11, color: kMuted,
                               letterSpacing: 1.1, fontWeight: FontWeight.w600)),
                       ),
                       ...darkThemes.map(themeRow),
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(4, 8, 0, 8),
                         child: Text('CLAROS',
                           style: TextStyle(fontSize: 11, color: kMuted,
@@ -1670,7 +1670,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                   color: kPurple.withOpacity(0.15), shape: BoxShape.circle,
                   border: Border.all(color: kPurple.withOpacity(0.4), width: 2)),
                 child: _uploadingAvatar
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(24),
                       child: CircularProgressIndicator(color: kPurple, strokeWidth: 2))
                   : ClipOval(child: _avatarUrl != null
@@ -1809,9 +1809,9 @@ class ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
-        title: const Text('Resetar todos os dados?',
+        title: Text('Resetar todos os dados?',
             style: TextStyle(color: kText, fontSize: 17)),
-        content: const Text(
+        content: Text(
           'Isso vai apagar permanentemente todas as suas transações, '
           'despesas fixas, investimentos e categorias personalizadas.\n\n'
           'Esta ação não pode ser desfeita.',
@@ -1839,10 +1839,10 @@ class ProfileScreenState extends State<ProfileScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setStateDialog) => AlertDialog(
           backgroundColor: kSurface,
-          title: const Text('Confirme o reset',
+          title: Text('Confirme o reset',
               style: TextStyle(color: kText, fontSize: 17)),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
+            Text(
               'Digite RESETAR abaixo para confirmar:',
               style: TextStyle(color: kMuted, fontSize: 13),
             ),

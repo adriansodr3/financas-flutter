@@ -459,7 +459,7 @@ class _ReceivableCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: kMuted.withOpacity(0.3)),
                     ),
-                    child: const Text('Concluído',
+                    child: Text('Concluído',
                         style: TextStyle(fontSize: 11, color: kMuted, fontWeight: FontWeight.w600)),
                   ),
                 // Vencido badge
@@ -895,7 +895,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
                 controller: _amountCtrl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d,.]'))],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Valor (R\$)',
                   prefixIcon: Icon(Icons.attach_money, color: kMuted),
                 ),
@@ -910,7 +910,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
               // Descrição
               TextFormField(
                 controller: _descCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Descrição',
                   prefixIcon: Icon(Icons.notes, color: kMuted),
                 ),
@@ -922,7 +922,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
               // Nome da pessoa/empresa
               TextFormField(
                 controller: _personCtrl,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Pessoa ou empresa (opcional)',
                   prefixIcon: Icon(Icons.person_outline, color: kMuted),
                 ),
@@ -933,7 +933,7 @@ class _ReceivableFormState extends State<_ReceivableForm> {
               GestureDetector(
                 onTap: _pickDate,
                 child: InputDecorator(
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Data prevista',
                     prefixIcon: Icon(Icons.calendar_today_outlined, color: kMuted),
                   ),

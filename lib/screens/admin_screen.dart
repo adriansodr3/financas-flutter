@@ -12,7 +12,7 @@ class AdminScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [
+        title: Row(children: [
           Icon(Icons.admin_panel_settings, color: kPurple, size: 20),
           SizedBox(width: 8),
           Text('Painel Administrador', style: TextStyle(fontSize: 16)),
@@ -154,13 +154,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(children: [
+        title: Row(children: [
           Icon(Icons.mail_outline, color: kPurple, size: 22),
           SizedBox(width: 8),
           Text('Convidar usuário'),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text(
+          Text(
             'O usuário receberá um e-mail com um link para criar a conta no aplicativo.',
             style: TextStyle(fontSize: 13, color: kMuted)),
           const SizedBox(height: 16),
@@ -313,7 +313,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                   color: kPurple.withOpacity(0.15),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(color: kPurple.withOpacity(0.4))),
-                                child: const Text('Admin',
+                                child: Text('Admin',
                                   style: TextStyle(fontSize: 10, color: kPurple, fontWeight: FontWeight.w600))),
                             ]),
                             const SizedBox(height: 2),
@@ -454,7 +454,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
                   const SizedBox(height: 12),
                   ...() {
                     final counts = _stats!['counts'] as Map? ?? {};
-                    const labels = {
+                    final labels = {
                       'transactions': ('Transações', Icons.receipt_long_outlined, kPurple),
                       'categories': ('Categorias', Icons.label_outline, kOrange),
                       'fixed_expenses': ('Fixos', Icons.push_pin_outlined, kRed),
@@ -485,7 +485,7 @@ class _AdminDbScreenState extends State<AdminDbScreen> {
                 Card(child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
                   Icon(Icons.info_outline, color: kMuted, size: 18),
                   const SizedBox(width: 10),
-                  const Expanded(child: Text('Plano Free Supabase: 500 MB de banco de dados',
+                  Expanded(child: Text('Plano Free Supabase: 500 MB de banco de dados',
                     style: TextStyle(fontSize: 12, color: kMuted))),
                 ]))),
               ]),
@@ -694,7 +694,7 @@ class _AdminPendingScreenState extends State<AdminPendingScreen> {
               TextButton(onPressed: _load, child: const Text('Tentar novamente')),
             ]))
           : _pending.isEmpty
-          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: const [
+          ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.check_circle_outline, color: kGreen, size: 56),
               SizedBox(height: 12),
               Text('Nenhum cadastro pendente', style: TextStyle(color: kMuted, fontSize: 14)),

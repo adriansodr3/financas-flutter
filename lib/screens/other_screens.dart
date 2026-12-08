@@ -248,7 +248,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
             const Text('Editar Parcelamento',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text('Altera as parcelas pendentes sem reescrever as passadas ou adiantadas.',
+            Text('Altera as parcelas pendentes sem reescrever as passadas ou adiantadas.',
                 style: TextStyle(fontSize: 12, color: kMuted)),
             const SizedBox(height: 16),
             TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descricao')),

@@ -136,7 +136,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Registrar Movimentacao', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text('Aporte: retira do saldo, aumenta patrimônio.\nResgate: devolve ao saldo, reduz patrimônio.\nRendimento: só registra, não mexe no saldo.',
+            Text('Aporte: retira do saldo, aumenta patrimônio.\nResgate: devolve ao saldo, reduz patrimônio.\nRendimento: só registra, não mexe no saldo.',
                 style: TextStyle(fontSize: 12, color: kMuted)),
             const SizedBox(height: 16),
             // Tipo

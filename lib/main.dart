@@ -207,7 +207,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
             }
             if (_approvalUser != uid || _isApproved == null) {
               _checkApproval(uid);
-              return const Scaffold(
+              return Scaffold(
                 body: Center(child: CircularProgressIndicator(color: kPurple)));
             }
             if (!_isApproved!) return const PendingApprovalScreen();
