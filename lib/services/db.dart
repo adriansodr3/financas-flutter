@@ -928,14 +928,22 @@ class DB {
   /// Lançamentos vinculados a um cartão.
   /// [year]/[month]: filtra pelo mês de vencimento (date). Null = todos.
   static Future<List<Transaction>> getCardTransactions(
-      String cardId, {int? year, int? month}) async {
+      String cardId, {int? year, int? month,
+      String? dateFrom, String? dateTo}) async {
     var q = _sb
         .from('transactions')
         .select('*, categories(name, icon, color), credit_cards(name)')
         .eq('user_id', uid)
         .eq('credit_card_id', cardId);
 
-    if (year != null && month != null) {
+    if (dateFrom != null && dateTo != null) {
+      // Período personalizado: inclui dateTo (adiciona 1 dia)
+      final to = DateTime.tryParse(dateTo);
+      final toExclusive = to != null
+          ? '${to.add(const Duration(days: 1)).toIso8601String().substring(0, 10)}'
+          : dateTo;
+      q = q.gte('date', dateFrom).lt('date', toExclusive);
+    } else if (year != null && month != null) {
       final start = '$year-${month.toString().padLeft(2, '0')}-01';
       final endM  = month == 12 ? 1 : month + 1;
       final endY  = month == 12 ? year + 1 : year;
