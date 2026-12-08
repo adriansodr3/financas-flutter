@@ -263,6 +263,11 @@ class Receivable {
   final String? categoryIcon;
   final String? transactionId;
   final String createdAt;
+  // Recorrência
+  final bool isRecurring;
+  final String? recurrencePeriod;  // monthly | quarterly | semiannual | annual
+  final int? recurrenceDueDay;     // 1–31
+  final String? recurrenceParentId;
 
   const Receivable({
     required this.id,
@@ -279,6 +284,10 @@ class Receivable {
     this.categoryIcon,
     this.transactionId,
     required this.createdAt,
+    this.isRecurring = false,
+    this.recurrencePeriod,
+    this.recurrenceDueDay,
+    this.recurrenceParentId,
   });
 
   factory Receivable.fromMap(Map<String, dynamic> m) => Receivable(
@@ -300,6 +309,10 @@ class Receivable {
             : null,
         transactionId: m['transaction_id'] as String?,
         createdAt: m['created_at'] as String,
+        isRecurring: (m['is_recurring'] as bool?) ?? false,
+        recurrencePeriod: m['recurrence_period'] as String?,
+        recurrenceDueDay: m['recurrence_due_day'] as int?,
+        recurrenceParentId: m['recurrence_parent_id'] as String?,
       );
 
   bool get isOpen     => status == 'open';

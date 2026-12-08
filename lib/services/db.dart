@@ -831,15 +831,21 @@ class DB {
     required String dueDate,
     String? personName,
     String? categoryId,
+    bool isRecurring = false,
+    String? recurrencePeriod,
+    int? recurrenceDueDay,
   }) async {
     await _sb.from('receivables').insert({
-      'user_id':     uid,
-      'type':        type,
-      'amount':      amount,
-      'description': description,
-      'due_date':    dueDate,
-      'person_name': personName,
-      'category_id': categoryId,
+      'user_id':              uid,
+      'type':                 type,
+      'amount':               amount,
+      'description':          description,
+      'due_date':             dueDate,
+      'person_name':          personName,
+      'category_id':          categoryId,
+      'is_recurring':         isRecurring,
+      'recurrence_period':    recurrencePeriod,
+      'recurrence_due_day':   recurrenceDueDay,
     });
   }
 
@@ -851,14 +857,20 @@ class DB {
     required String dueDate,
     String? personName,
     String? categoryId,
+    bool isRecurring = false,
+    String? recurrencePeriod,
+    int? recurrenceDueDay,
   }) async {
     await _sb.from('receivables').update({
-      'type':        type,
-      'amount':      amount,
-      'description': description,
-      'due_date':    dueDate,
-      'person_name': personName,
-      'category_id': categoryId,
+      'type':                 type,
+      'amount':               amount,
+      'description':          description,
+      'due_date':             dueDate,
+      'person_name':          personName,
+      'category_id':          categoryId,
+      'is_recurring':         isRecurring,
+      'recurrence_period':    recurrencePeriod,
+      'recurrence_due_day':   recurrenceDueDay,
     }).eq('id', id).eq('user_id', uid);
   }
 

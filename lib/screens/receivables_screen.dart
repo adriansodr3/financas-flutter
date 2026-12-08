@@ -397,6 +397,14 @@ class _EmptyState extends StatelessWidget {
 // Card individual
 // ─────────────────────────────────────────────────────────────
 
+String _periodLabel(String period) => switch (period) {
+  'monthly'    => 'Mensal',
+  'quarterly'  => 'Trimestral',
+  'semiannual' => 'Semestral',
+  'annual'     => 'Anual',
+  _            => period,
+};
+
 class _ReceivableCard extends StatelessWidget {
   final Receivable item;
   final VoidCallback onEdit;
@@ -473,6 +481,26 @@ class _ReceivableCard extends StatelessWidget {
                     ),
                     child: const Text('Vencido',
                         style: TextStyle(fontSize: 11, color: kRed, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+                // Recorrência badge
+                if (item.isRecurring && item.recurrencePeriod != null) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: kPurple.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: kPurple.withOpacity(0.3)),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.repeat, size: 11, color: kPurple),
+                      const SizedBox(width: 3),
+                      Text(
+                        _periodLabel(item.recurrencePeriod!),
+                        style: TextStyle(fontSize: 11, color: kPurple, fontWeight: FontWeight.w600),
+                      ),
+                    ]),
                   ),
                 ],
                 const Spacer(),
@@ -746,12 +774,17 @@ class _ReceivableFormState extends State<_ReceivableForm> {
   final _formKey = GlobalKey<FormState>();
 
   late String _type; // 'income' | 'expense'
-  final _amountCtrl      = TextEditingController();
-  final _descCtrl        = TextEditingController();
-  final _personCtrl      = TextEditingController();
+  final _amountCtrl  = TextEditingController();
+  final _descCtrl    = TextEditingController();
+  final _personCtrl  = TextEditingController();
   DateTime? _dueDate;
   String? _categoryId;
   bool _saving = false;
+
+  // Recorrência
+  bool   _isRecurring      = false;
+  String _recurrencePeriod = 'monthly';
+  int    _recurrenceDueDay = 1;
 
   @override
   void initState() {
@@ -764,6 +797,12 @@ class _ReceivableFormState extends State<_ReceivableForm> {
       _personCtrl.text = item.personName ?? '';
       _dueDate = DateTime.tryParse(item.dueDate);
       _categoryId = item.categoryId;
+      _isRecurring      = item.isRecurring;
+      _recurrencePeriod = item.recurrencePeriod ?? 'monthly';
+      _recurrenceDueDay = item.recurrenceDueDay ?? 1;
+    } else {
+      // Pré-preenche dia de vencimento com hoje
+      _recurrenceDueDay = DateTime.now().day;
     }
   }
 
@@ -773,6 +812,20 @@ class _ReceivableFormState extends State<_ReceivableForm> {
     _descCtrl.dispose();
     _personCtrl.dispose();
     super.dispose();
+  }
+
+  /// Calcula a data do próximo vencimento para o dia escolhido
+  DateTime _nextDueDate(int day) {
+    final now = DateTime.now();
+    // Último dia do mês corrente
+    final lastDay = DateTime(now.year, now.month + 1, 0).day;
+    final clampedDay = day.clamp(1, lastDay);
+    final candidate = DateTime(now.year, now.month, clampedDay);
+    if (!candidate.isBefore(now)) return candidate;
+    // Já passou: vai para o próximo mês
+    final nextMonth = DateTime(now.year, now.month + 1, 1);
+    final lastDayNext = DateTime(now.year, now.month + 2, 0).day;
+    return DateTime(nextMonth.year, nextMonth.month, day.clamp(1, lastDayNext));
   }
 
   Future<void> _pickDate() async {
@@ -808,22 +861,28 @@ class _ReceivableFormState extends State<_ReceivableForm> {
     try {
       if (widget.item == null) {
         await DB.createReceivable(
-          type:        _type,
-          amount:      amount,
-          description: desc,
-          dueDate:     dateStr,
-          personName:  person,
-          categoryId:  _categoryId,
+          type:               _type,
+          amount:             amount,
+          description:        desc,
+          dueDate:            dateStr,
+          personName:         person,
+          categoryId:         _categoryId,
+          isRecurring:        _isRecurring,
+          recurrencePeriod:   _isRecurring ? _recurrencePeriod : null,
+          recurrenceDueDay:   _isRecurring ? _recurrenceDueDay : null,
         );
       } else {
         await DB.updateReceivable(
-          id:          widget.item!.id,
-          type:        _type,
-          amount:      amount,
-          description: desc,
-          dueDate:     dateStr,
-          personName:  person,
-          categoryId:  _categoryId,
+          id:                 widget.item!.id,
+          type:               _type,
+          amount:             amount,
+          description:        desc,
+          dueDate:            dateStr,
+          personName:         person,
+          categoryId:         _categoryId,
+          isRecurring:        _isRecurring,
+          recurrencePeriod:   _isRecurring ? _recurrencePeriod : null,
+          recurrenceDueDay:   _isRecurring ? _recurrenceDueDay : null,
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -955,6 +1014,165 @@ class _ReceivableFormState extends State<_ReceivableForm> {
                 autoSelectFirst: false,
                 onChanged: (cat) => setState(() => _categoryId = cat?.id),
               ),
+              const SizedBox(height: 16),
+
+              // ── Recorrência ──────────────────────────────
+              Container(
+                decoration: BoxDecoration(
+                  color: kSurface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _isRecurring ? kPurple.withOpacity(0.4) : kBorder),
+                ),
+                child: Column(
+                  children: [
+                    // Toggle principal
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                      title: Row(children: [
+                        Icon(Icons.repeat, size: 16, color: _isRecurring ? kPurple : kMuted),
+                        const SizedBox(width: 8),
+                        Text('Recorrente',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: _isRecurring ? kText : kMuted,
+                              fontWeight: _isRecurring ? FontWeight.w600 : FontWeight.normal,
+                            )),
+                      ]),
+                      value: _isRecurring,
+                      activeColor: kPurple,
+                      onChanged: (v) {
+                        setState(() {
+                          _isRecurring = v;
+                          // Ao ativar, ajusta data prevista para o próximo vencimento
+                          if (v) _dueDate = _nextDueDate(_recurrenceDueDay);
+                        });
+                      },
+                    ),
+
+                    // Campos extras (animados)
+                    AnimatedCrossFade(
+                      duration: const Duration(milliseconds: 200),
+                      crossFadeState: _isRecurring
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      firstChild: const SizedBox.shrink(),
+                      secondChild: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Período
+                            Text('Periodicidade',
+                                style: TextStyle(fontSize: 12, color: kMuted)),
+                            const SizedBox(height: 8),
+                            Wrap(spacing: 8, children: [
+                              for (final p in [
+                                ('monthly',    'Mensal'),
+                                ('quarterly',  'Trimestral'),
+                                ('semiannual', 'Semestral'),
+                                ('annual',     'Anual'),
+                              ])
+                                GestureDetector(
+                                  onTap: () => setState(() => _recurrencePeriod = p.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: _recurrencePeriod == p.$1
+                                          ? kPurple.withOpacity(0.18)
+                                          : Colors.transparent,
+                                      border: Border.all(
+                                        color: _recurrencePeriod == p.$1
+                                            ? kPurple.withOpacity(0.6)
+                                            : kBorder,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(p.$2,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: _recurrencePeriod == p.$1 ? kPurple : kMuted,
+                                          fontWeight: _recurrencePeriod == p.$1
+                                              ? FontWeight.w600
+                                              : FontWeight.normal,
+                                        )),
+                                  ),
+                                ),
+                            ]),
+                            const SizedBox(height: 14),
+
+                            // Dia de vencimento
+                            Text('Dia de vencimento',
+                                style: TextStyle(fontSize: 12, color: kMuted)),
+                            const SizedBox(height: 8),
+                            Row(children: [
+                              // Botão –
+                              _DayStepBtn(
+                                icon: Icons.remove,
+                                onTap: () {
+                                  if (_recurrenceDueDay > 1) {
+                                    setState(() {
+                                      _recurrenceDueDay--;
+                                      if (_isRecurring) _dueDate = _nextDueDate(_recurrenceDueDay);
+                                    });
+                                  }
+                                },
+                              ),
+                              const SizedBox(width: 10),
+                              // Display do dia
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: kCard,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: kBorder),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'Dia $_recurrenceDueDay',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: kText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              // Botão +
+                              _DayStepBtn(
+                                icon: Icons.add,
+                                onTap: () {
+                                  if (_recurrenceDueDay < 31) {
+                                    setState(() {
+                                      _recurrenceDueDay++;
+                                      if (_isRecurring) _dueDate = _nextDueDate(_recurrenceDueDay);
+                                    });
+                                  }
+                                },
+                              ),
+                            ]),
+                            const SizedBox(height: 8),
+                            // Info: próximo vencimento calculado
+                            if (_dueDate != null)
+                              Row(children: [
+                                Icon(Icons.info_outline, size: 13, color: kPurple),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Próximo vencimento: ${DateFormat('dd/MM/yyyy').format(_dueDate!)}',
+                                  style: TextStyle(fontSize: 12, color: kPurple),
+                                ),
+                              ]),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 20),
 
               // Botão salvar
@@ -1003,6 +1221,28 @@ class _TypeToggleBtn extends StatelessWidget {
               fontSize: 13,
             ),
           ),
+        ),
+      );
+}
+
+// ── Botão de incremento/decremento do dia ─────────────────────
+class _DayStepBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _DayStepBtn({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: kCard,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: kBorder),
+          ),
+          child: Icon(icon, size: 18, color: kPurple),
         ),
       );
 }
