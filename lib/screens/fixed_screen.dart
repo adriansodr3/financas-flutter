@@ -350,10 +350,17 @@ class FixedScreenState extends State<FixedScreen> {
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) await load();
-              } catch (_) {
+              } catch (e) {
                 if (ctx.mounted) setSt(() {
                   saving = false;
-                  formError = 'Não foi possível criar o fixo. Confira os dados e tente novamente.';
+                  final msg = e.toString();
+                  if (msg.contains('incompatível')) {
+                    formError = 'Categoria incompatível com o tipo selecionado.';
+                  } else if (msg.contains('inválido') || msg.contains('inválidos')) {
+                    formError = 'Dados inválidos. Verifique o valor e a descrição.';
+                  } else {
+                    formError = 'Não foi possível criar o fixo. ($e)';
+                  }
                 });
               }
             },
