@@ -338,7 +338,13 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
     final instCtrl  = TextEditingController();
     final parcCtrl  = TextEditingController();
     final _now = DateTime.now();
+    // dateCtrl = data da compra (quando cartão) ou data de início (sem cartão)
     final dateCtrl  = TextEditingController(text: '${_now.year}-${_now.month.toString().padLeft(2,"0")}-${_now.day.toString().padLeft(2,"0")}');
+
+    String _fmtIso(String iso) {
+      final d = DateTime.tryParse(iso); if (d == null) return iso;
+      return '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
+    }
 
     final ok = await showModalBottomSheet<bool>(
       context: context, isScrollControlled: true,
@@ -349,7 +355,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Novo Parcelamento', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
-            TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descricao (ex: Notebook)')),
+            TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descrição (ex: Notebook)')),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: TextField(controller: instCtrl,
@@ -361,39 +367,8 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                 decoration: const InputDecoration(labelText: 'Parcelas'))),
             ]),
             const SizedBox(height: 12),
-            TextField(
-              controller: dateCtrl,
-              readOnly: true,
-              onTap: () async {
-                final initial = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
-                final picked = await showDatePicker(
-                  context: ctx,
-                  initialDate: initial,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime(2035),
-                  builder: (c, child) => Theme(
-                    data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
-                    child: child!),
-                );
-                if (picked != null && ctx.mounted) {
-                  dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}';
-                }
-              },
-              decoration: const InputDecoration(
-                labelText: 'Inicio',
-                prefixIcon: Icon(Icons.calendar_today_outlined, color: kMuted),
-                suffixIcon: Icon(Icons.edit_calendar_outlined, color: kMuted),
-              ),
-            ),
-            const SizedBox(height: 12),
-            CategorySelector(
-              type: 'expense',
-
-              onChanged: (c) { selCat = c; },
-            ),
             // ── Cartão de crédito ──
             if (availableCards.isNotEmpty) ...[
-              const SizedBox(height: 12),
               DropdownButtonFormField<CreditCard?>(
                 value: selCard,
                 decoration: const InputDecoration(
@@ -407,7 +382,56 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                 ],
                 onChanged: (c) => setSt(() => selCard = c),
               ),
+              const SizedBox(height: 12),
             ],
+            // Data da compra (com cartão) ou Início (sem cartão)
+            Builder(builder: (_) {
+              final hasCard = selCard != null;
+              // Quando tem cartão, calcula o vencimento da 1ª parcela ao vivo
+              final purchaseDate = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
+              final billingDate = hasCard ? selCard!.suggestBillingDate(purchaseDate) : null;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                TextField(
+                  controller: dateCtrl,
+                  readOnly: true,
+                  onTap: () async {
+                    final initial = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: initial,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2035),
+                      builder: (c, child) => Theme(
+                        data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+                        child: child!),
+                    );
+                    if (picked != null && ctx.mounted) {
+                      setSt(() { dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}'; });
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: hasCard ? 'Data da compra' : 'Início',
+                    prefixIcon: const Icon(Icons.calendar_today_outlined, color: kMuted),
+                    suffixIcon: const Icon(Icons.edit_calendar_outlined, color: kMuted),
+                  ),
+                ),
+                if (hasCard && billingDate != null) ...[
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      '1ª parcela vence em ${_fmtIso(billingDate)}',
+                      style: const TextStyle(fontSize: 12, color: kMuted),
+                    ),
+                  ),
+                ],
+              ]);
+            }),
+            const SizedBox(height: 12),
+            CategorySelector(
+              type: 'expense',
+              onChanged: (c) { selCat = c; },
+            ),
             const SizedBox(height: 16),
             if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
               child: Text(formError!, style: const TextStyle(color: kRed))),
@@ -420,11 +444,17 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   setSt(() => formError = 'Informe uma descrição, valor positivo e de 1 a 120 parcelas.');
                   return;
                 }
+                // Com cartão: startDate = data de vencimento da 1ª parcela
+                // Sem cartão: startDate = data de início informada
+                final purchaseDate = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
+                final startDate = selCard != null
+                    ? selCard!.suggestBillingDate(purchaseDate)
+                    : dateCtrl.text.trim();
                 setSt(() { saving = true; formError = null; });
                 try {
                   await DB.createInstallment(
                     description: desc, totalAmount: inst * n, nParcelas: n,
-                    startDate: dateCtrl.text.trim(), categoryId: selCat?.id,
+                    startDate: startDate, categoryId: selCat?.id,
                     creditCardId: selCard?.id,
                   );
                   if (ctx.mounted) Navigator.pop(ctx, true);
