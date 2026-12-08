@@ -1103,11 +1103,11 @@ class _Groups {
 class _StatusChip extends StatelessWidget {
   final String label;
   final bool active;
-  final Color color;
+  final Color? color;
   final VoidCallback onTap;
   const _StatusChip({
     required this.label, required this.active,
-    required this.onTap, this.color = kPurple,
+    required this.onTap, this.color,
   });
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -1116,13 +1116,13 @@ class _StatusChip extends StatelessWidget {
       margin: const EdgeInsets.only(right: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: active ? color.withOpacity(0.18) : kCard,
+        color: active ? (color ?? kPurple).withOpacity(0.18) : kCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: active ? color.withOpacity(0.5) : kBorder),
+        border: Border.all(color: active ? (color ?? kPurple).withOpacity(0.5) : kBorder),
       ),
       child: Text(label,
           style: TextStyle(fontSize: 12,
-              color: active ? color : kMuted,
+              color: active ? (color ?? kPurple) : kMuted,
               fontWeight: active ? FontWeight.w600 : FontWeight.normal)),
     ),
   );
