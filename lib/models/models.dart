@@ -136,6 +136,7 @@ class CreditCard {
   final String userId;
   final String name;
   final int billingDay;
+  final int closingDay;
   final bool archived;
   final String createdAt;
 
@@ -144,6 +145,7 @@ class CreditCard {
     required this.userId,
     required this.name,
     required this.billingDay,
+    required this.closingDay,
     required this.archived,
     required this.createdAt,
   });
@@ -153,32 +155,33 @@ class CreditCard {
         userId: m['user_id'] as String,
         name: m['name'] as String,
         billingDay: m['billing_day'] as int,
+        closingDay: m['closing_day'] as int? ?? 1,
         archived: m['archived'] as bool? ?? false,
         createdAt: m['created_at'] as String,
       );
 
   /// Retorna a data de vencimento sugerida a partir de uma data de compra.
-  /// Regra: primeiro dia de vencimento na data da compra ou depois dela.
-  /// Se o mês não tiver o dia cadastrado, usa o último dia do mês.
+  /// Regra: se a compra foi APÓS o fechamento (closing_day) do mês corrente,
+  /// o vencimento cai no mês seguinte. Caso contrário, no mês corrente.
+  /// Meses com menos dias que billing_day usam o último dia do mês.
   String suggestBillingDate(DateTime purchaseDate) {
-    // Tenta o mesmo mês
     final lastOfSameMonth = DateTime(purchaseDate.year, purchaseDate.month + 1, 0).day;
-    final dayInSameMonth  = billingDay.clamp(1, lastOfSameMonth);
-    final candidateSame   = DateTime(purchaseDate.year, purchaseDate.month, dayInSameMonth);
+    final effectiveClosing = closingDay.clamp(1, lastOfSameMonth);
 
-    if (!candidateSame.isBefore(purchaseDate)) {
+    final useNextMonth = purchaseDate.day > effectiveClosing;
+
+    if (useNextMonth) {
+      final nextM = purchaseDate.month == 12 ? 1 : purchaseDate.month + 1;
+      final nextY = purchaseDate.month == 12 ? purchaseDate.year + 1 : purchaseDate.year;
+      final lastOfNextMonth = DateTime(nextY, nextM + 1, 0).day;
+      final dayInNextMonth  = billingDay.clamp(1, lastOfNextMonth);
+      return '$nextY-${nextM.toString().padLeft(2, '0')}-${dayInNextMonth.toString().padLeft(2, '0')}';
+    } else {
+      final dayInSameMonth = billingDay.clamp(1, lastOfSameMonth);
       return '${purchaseDate.year}-'
           '${purchaseDate.month.toString().padLeft(2, '0')}-'
           '${dayInSameMonth.toString().padLeft(2, '0')}';
     }
-
-    // Avança para o próximo mês
-    final nextM = purchaseDate.month == 12 ? 1 : purchaseDate.month + 1;
-    final nextY = purchaseDate.month == 12 ? purchaseDate.year + 1 : purchaseDate.year;
-    final lastOfNextMonth = DateTime(nextY, nextM + 1, 0).day;
-    final dayInNextMonth  = billingDay.clamp(1, lastOfNextMonth);
-
-    return '$nextY-${nextM.toString().padLeft(2, '0')}-${dayInNextMonth.toString().padLeft(2, '0')}';
   }
 }
 

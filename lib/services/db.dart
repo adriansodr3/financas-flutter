@@ -145,6 +145,7 @@ class DB {
     int? installmentNumber,
     String? creditCardId,
     String? purchaseDate,
+    bool? isPaid,
   }) async {
     await _sb.from('transactions').insert({
       'user_id': uid,
@@ -159,6 +160,7 @@ class DB {
       'installment_number': installmentNumber,
       'credit_card_id': creditCardId,
       'purchase_date': purchaseDate,
+      if (isPaid != null) 'is_paid': isPaid,
     });
   }
 
@@ -895,11 +897,13 @@ class DB {
   static Future<void> createCreditCard({
     required String name,
     required int billingDay,
+    required int closingDay,
   }) async {
     await _sb.from('credit_cards').insert({
       'user_id': uid,
       'name': name,
       'billing_day': billingDay,
+      'closing_day': closingDay,
     });
   }
 
@@ -907,10 +911,12 @@ class DB {
     required String id,
     required String name,
     required int billingDay,
+    required int closingDay,
   }) async {
     await _sb.from('credit_cards').update({
       'name': name,
       'billing_day': billingDay,
+      'closing_day': closingDay,
     }).eq('id', id).eq('user_id', uid);
   }
 

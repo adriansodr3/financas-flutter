@@ -187,12 +187,17 @@ class _TxFormSheetState extends State<TxFormSheet> {
           );
         }
       } else {
+        // Despesa comum → pago por padrão; crédito → a pagar por padrão
+        final bool? defaultPaid = _isExpense
+            ? (_isCreditCard ? false : true)
+            : null; // receitas não têm status padrão
         await DB.createTransaction(
           type: widget.type, amount: amt,
           description: _descCtrl.text.trim(),
           date: _dateCtrl.text.trim(), categoryId: _categoryId,
           creditCardId: creditCardId,
           purchaseDate: purchaseDate,
+          isPaid: defaultPaid,
         );
       }
       if (mounted) Navigator.pop(context, true);

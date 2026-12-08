@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/db.dart';
@@ -155,7 +156,7 @@ class _CardTile extends StatelessWidget {
             style: TextStyle(
                 fontWeight: FontWeight.w600,
                 color: card.archived ? kMuted : null)),
-        subtitle: Text('Vence todo dia ${card.billingDay}',
+        subtitle: Text('Fecha dia ${card.closingDay}  •  Vence dia ${card.billingDay}',
             style: const TextStyle(fontSize: 12, color: kMuted)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (card.archived)
@@ -217,8 +218,9 @@ class _CardFormSheet extends StatefulWidget {
 }
 
 class _CardFormSheetState extends State<_CardFormSheet> {
-  final _nameCtrl = TextEditingController();
-  final _dayCtrl  = TextEditingController();
+  final _nameCtrl    = TextEditingController();
+  final _billingCtrl = TextEditingController();
+  final _closingCtrl = TextEditingController();
   bool _loading = false;
 
   bool get _isEdit => widget.card != null;
@@ -227,36 +229,46 @@ class _CardFormSheetState extends State<_CardFormSheet> {
   void initState() {
     super.initState();
     if (_isEdit) {
-      _nameCtrl.text = widget.card!.name;
-      _dayCtrl.text  = widget.card!.billingDay.toString();
+      _nameCtrl.text    = widget.card!.name;
+      _billingCtrl.text = widget.card!.billingDay.toString();
+      _closingCtrl.text = widget.card!.closingDay.toString();
     }
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose(); _dayCtrl.dispose();
+    _nameCtrl.dispose(); _billingCtrl.dispose(); _closingCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    final name = _nameCtrl.text.trim();
-    final day  = int.tryParse(_dayCtrl.text.trim());
+    final name       = _nameCtrl.text.trim();
+    final billingDay = int.tryParse(_billingCtrl.text.trim());
+    final closingDay = int.tryParse(_closingCtrl.text.trim());
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Informe o nome do cartão.')));
       return;
     }
-    if (day == null || day < 1 || day > 31) {
+    if (billingDay == null || billingDay < 1 || billingDay > 31) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Informe o dia de vencimento (1 a 31).')));
+      return;
+    }
+    if (closingDay == null || closingDay < 1 || closingDay > 31) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Informe o dia de fechamento (1 a 31).')));
       return;
     }
     setState(() => _loading = true);
     try {
       if (_isEdit) {
-        await DB.updateCreditCard(id: widget.card!.id, name: name, billingDay: day);
+        await DB.updateCreditCard(
+            id: widget.card!.id, name: name,
+            billingDay: billingDay, closingDay: closingDay);
       } else {
-        await DB.createCreditCard(name: name, billingDay: day);
+        await DB.createCreditCard(
+            name: name, billingDay: billingDay, closingDay: closingDay);
       }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -293,16 +305,33 @@ class _CardFormSheetState extends State<_CardFormSheet> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _dayCtrl,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(
-              labelText: 'Dia de vencimento mensal',
-              hintText: '1 a 31',
-              helperText: 'Meses sem esse dia usam o último dia do mês.',
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _closingCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Fechamento',
+                  hintText: '1 a 31',
+                  helperText: 'Último dia do ciclo.',
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _billingCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Vencimento',
+                  hintText: '1 a 31',
+                  helperText: 'Dia do pagamento.',
+                ),
+              ),
+            ),
+          ]),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -323,8 +352,10 @@ class _CardFormSheetState extends State<_CardFormSheet> {
 }
 
 // ─────────────────────────────────────────────────────────────
-// CardDetailScreen — histórico de um cartão
+// CardDetailScreen — histórico de um cartão com filtros e gráficos
 // ─────────────────────────────────────────────────────────────
+
+enum _StatusFilter { all, overdue, upcoming, paid, noStatus }
 
 class CardDetailScreen extends StatefulWidget {
   final CreditCard card;
@@ -333,11 +364,19 @@ class CardDetailScreen extends StatefulWidget {
   State<CardDetailScreen> createState() => _CardDetailScreenState();
 }
 
-class _CardDetailScreenState extends State<CardDetailScreen> {
+class _CardDetailScreenState extends State<CardDetailScreen>
+    with SingleTickerProviderStateMixin {
   List<Transaction> _all = [];
   bool _loading = true;
   int? _filterYear;
   int? _filterMonth;
+
+  // Filtros extras
+  _StatusFilter _statusFilter = _StatusFilter.all;
+  String? _categoryFilter; // categoryId ou null = todos
+  bool _showCharts = false;
+
+  late TabController _tabController;
 
   static final _months = [
     'Janeiro','Fevereiro','Março','Abril','Maio','Junho',
@@ -347,10 +386,17 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
     final now = DateTime.now();
     _filterYear  = now.year;
     _filterMonth = now.month;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -384,7 +430,6 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
   }
 
   void _pickMonth() async {
-    // Mostra um seletor simples de ano/mês
     final now = DateTime.now();
     int tempYear  = _filterYear  ?? now.year;
     int tempMonth = _filterMonth ?? now.month;
@@ -438,16 +483,12 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
     );
   }
 
-  // Agrupa em 4 grupos
+  // ── Agrupamento de status ─────────────────────────────────
   _Groups _group(List<Transaction> txs) {
-    final today = DateTime.now();
+    final today    = DateTime.now();
     final todayOnly = DateTime(today.year, today.month, today.day);
-
-    final paid      = <Transaction>[];
-    final overdue   = <Transaction>[];
-    final upcoming  = <Transaction>[];
-    final noStatus  = <Transaction>[];
-
+    final paid = <Transaction>[], overdue = <Transaction>[],
+          upcoming = <Transaction>[], noStatus = <Transaction>[];
     for (final tx in txs) {
       if (tx.isPaid == true) {
         paid.add(tx);
@@ -465,6 +506,67 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
     return _Groups(paid: paid, overdue: overdue, upcoming: upcoming, noStatus: noStatus);
   }
 
+  // ── Filtragem combinada ───────────────────────────────────
+  List<Transaction> get _filtered {
+    var list = _all;
+    // filtro de categoria
+    if (_categoryFilter != null) {
+      list = list.where((tx) => tx.categoryId == _categoryFilter).toList();
+    }
+    // filtro de status
+    final today    = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    switch (_statusFilter) {
+      case _StatusFilter.paid:
+        list = list.where((tx) => tx.isPaid == true).toList();
+      case _StatusFilter.overdue:
+        list = list.where((tx) {
+          if (tx.isPaid != false) return false;
+          final d = DateTime.tryParse(tx.date);
+          return d == null || !DateTime(d.year, d.month, d.day).isAfter(todayOnly);
+        }).toList();
+      case _StatusFilter.upcoming:
+        list = list.where((tx) {
+          if (tx.isPaid != false) return false;
+          final d = DateTime.tryParse(tx.date);
+          return d != null && DateTime(d.year, d.month, d.day).isAfter(todayOnly);
+        }).toList();
+      case _StatusFilter.noStatus:
+        list = list.where((tx) => tx.isPaid == null).toList();
+      case _StatusFilter.all:
+        break;
+    }
+    return list;
+  }
+
+  // ── Categorias disponíveis nos dados ─────────────────────
+  List<({String id, String name, String icon})> get _availableCategories {
+    final seen = <String>{};
+    final result = <({String id, String name, String icon})>[];
+    for (final tx in _all) {
+      if (tx.categoryId != null && !seen.contains(tx.categoryId)) {
+        seen.add(tx.categoryId!);
+        result.add((
+          id: tx.categoryId!,
+          name: tx.categoryName ?? tx.categoryId!,
+          icon: tx.categoryIcon ?? '',
+        ));
+      }
+    }
+    return result;
+  }
+
+  // ── Dados para gráfico de pizza (por categoria) ───────────
+  Map<String, double> get _categoryTotals {
+    final map = <String, double>{};
+    for (final tx in _all) {
+      final key = tx.categoryName ?? 'Sem categoria';
+      map[key] = (map[key] ?? 0) + tx.amount;
+    }
+    return Map.fromEntries(
+        map.entries.toList()..sort((a, b) => b.value.compareTo(a.value)));
+  }
+
   String get _periodLabel {
     if (_filterYear == null || _filterMonth == null) return 'Todo o histórico';
     return '${_months[_filterMonth! - 1]} $_filterYear';
@@ -472,9 +574,10 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fmt     = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
-    final groups  = _group(_all);
-    final total   = _all.fold(0.0, (s, tx) => s + tx.amount);
+    final fmt    = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final groups = _group(_all);
+    final shown  = _filtered;
+    final total  = _all.fold(0.0, (s, tx) => s + tx.amount);
 
     return Scaffold(
       backgroundColor: kBg,
@@ -483,6 +586,12 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
         title: Text(widget.card.name,
             style: const TextStyle(fontWeight: FontWeight.w700)),
         actions: [
+          IconButton(
+            icon: Icon(_showCharts ? Icons.list_alt_outlined : Icons.bar_chart_outlined,
+                color: kPurple, size: 20),
+            tooltip: _showCharts ? 'Ver lista' : 'Ver gráficos',
+            onPressed: () => setState(() => _showCharts = !_showCharts),
+          ),
           TextButton.icon(
             onPressed: _pickMonth,
             icon: const Icon(Icons.calendar_today_outlined, size: 16, color: kPurple),
@@ -497,74 +606,138 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
               ? const Center(
                   child: Text('Nenhum lançamento neste período.',
                       style: TextStyle(color: kMuted)))
-              : ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
-                  // ── Resumo ──
-                  Card(
-                    color: kCard,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(children: [
-                        Expanded(child: _SummaryTile(
-                          label: 'Pago',
-                          amount: groups.paid.fold(0.0, (s, t) => s + t.amount),
-                          color: kGreen,
-                        )),
-                        Container(width: 1, height: 40, color: kBorder),
-                        Expanded(child: _SummaryTile(
-                          label: 'Em aberto',
-                          amount: groups.overdue.fold(0.0, (s, t) => s + t.amount),
-                          color: kRed,
-                        )),
-                        Container(width: 1, height: 40, color: kBorder),
-                        Expanded(child: _SummaryTile(
-                          label: 'A vencer',
-                          amount: groups.upcoming.fold(0.0, (s, t) => s + t.amount),
-                          color: kOrange,
-                        )),
-                      ]),
-                    ),
-                  ),
-                  if (groups.noStatus.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        '${groups.noStatus.length} lançamento(s) sem status '
-                        '• ${fmt.format(groups.noStatus.fold(0.0, (s, t) => s + t.amount))}',
-                        style: const TextStyle(fontSize: 11, color: kMuted),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+              : _showCharts
+                  ? _ChartsView(categoryTotals: _categoryTotals, groups: groups, fmt: fmt)
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                      children: [
+                        // ── Resumo ──
+                        Card(
+                          color: kCard,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(children: [
+                              Expanded(child: _SummaryTile(
+                                label: 'Pago',
+                                amount: groups.paid.fold(0.0, (s, t) => s + t.amount),
+                                color: kGreen,
+                              )),
+                              Container(width: 1, height: 36, color: kBorder),
+                              Expanded(child: _SummaryTile(
+                                label: 'Em aberto',
+                                amount: groups.overdue.fold(0.0, (s, t) => s + t.amount),
+                                color: kRed,
+                              )),
+                              Container(width: 1, height: 36, color: kBorder),
+                              Expanded(child: _SummaryTile(
+                                label: 'A vencer',
+                                amount: groups.upcoming.fold(0.0, (s, t) => s + t.amount),
+                                color: kOrange,
+                              )),
+                            ]),
+                          ),
+                        ),
 
-                  // ── Grupos ──
-                  if (groups.overdue.isNotEmpty) ...[
-                    _GroupHeader('Em aberto / Vencido', kRed, groups.overdue.length),
-                    ...groups.overdue.map((tx) => _TxCard(tx: tx, overdue: true, onTap: () => _openTxDetail(tx))),
-                  ],
-                  if (groups.upcoming.isNotEmpty) ...[
-                    _GroupHeader('A vencer', kOrange, groups.upcoming.length),
-                    ...groups.upcoming.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
-                  ],
-                  if (groups.paid.isNotEmpty) ...[
-                    _GroupHeader('Pago', kGreen, groups.paid.length),
-                    ...groups.paid.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
-                  ],
-                  if (groups.noStatus.isNotEmpty) ...[
-                    _GroupHeader('Sem status', kMuted, groups.noStatus.length),
-                    ...groups.noStatus.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
-                  ],
+                        // ── Filtro de status (chips) ──
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(children: [
+                            _StatusChip(label: 'Todos',    active: _statusFilter == _StatusFilter.all,      onTap: () => setState(() => _statusFilter = _StatusFilter.all)),
+                            _StatusChip(label: 'A vencer', active: _statusFilter == _StatusFilter.upcoming,  color: kOrange, onTap: () => setState(() => _statusFilter = _StatusFilter.upcoming)),
+                            _StatusChip(label: 'Vencido',  active: _statusFilter == _StatusFilter.overdue,   color: kRed,    onTap: () => setState(() => _statusFilter = _StatusFilter.overdue)),
+                            _StatusChip(label: 'Pago',     active: _statusFilter == _StatusFilter.paid,      color: kGreen,  onTap: () => setState(() => _statusFilter = _StatusFilter.paid)),
+                            _StatusChip(label: 'Sem status', active: _statusFilter == _StatusFilter.noStatus, color: kMuted, onTap: () => setState(() => _statusFilter = _StatusFilter.noStatus)),
+                          ]),
+                        ),
 
-                  // Total
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      Text('Total: ', style: const TextStyle(color: kMuted, fontSize: 13)),
-                      Text(fmt.format(total),
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: kRed)),
-                    ]),
-                  ),
-                ]),
+                        // ── Filtro de categoria ──
+                        if (_availableCategories.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(children: [
+                                _CatChip(
+                                  label: 'Todas',
+                                  icon: '',
+                                  active: _categoryFilter == null,
+                                  onTap: () => setState(() => _categoryFilter = null),
+                                ),
+                                ..._availableCategories.map((c) => _CatChip(
+                                  label: c.name,
+                                  icon: c.icon,
+                                  active: _categoryFilter == c.id,
+                                  onTap: () => setState(() =>
+                                      _categoryFilter = _categoryFilter == c.id ? null : c.id),
+                                )),
+                              ]),
+                            ),
+                          ),
+
+                        // ── Lista filtrada por grupo ──
+                        if (shown.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(child: Text('Nenhum lançamento neste filtro.',
+                                style: TextStyle(color: kMuted))),
+                          )
+                        else ..._buildGroupedList(shown, fmt),
+
+                        // ── Total geral ──
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            const Text('Total do período: ',
+                                style: TextStyle(color: kMuted, fontSize: 13)),
+                            Text(fmt.format(total),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, color: kRed)),
+                          ]),
+                        ),
+                      ],
+                    ),
     );
+  }
+
+  List<Widget> _buildGroupedList(List<Transaction> shown, NumberFormat fmt) {
+    final today    = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    final paid = <Transaction>[], overdue = <Transaction>[],
+          upcoming = <Transaction>[], noStatus = <Transaction>[];
+    for (final tx in shown) {
+      if (tx.isPaid == true) {
+        paid.add(tx);
+      } else if (tx.isPaid == false) {
+        final d = DateTime.tryParse(tx.date);
+        if (d != null && DateTime(d.year, d.month, d.day).isAfter(todayOnly)) {
+          upcoming.add(tx);
+        } else {
+          overdue.add(tx);
+        }
+      } else {
+        noStatus.add(tx);
+      }
+    }
+    return [
+      if (overdue.isNotEmpty) ...[
+        _GroupHeader('Em aberto / Vencido', kRed, overdue.length),
+        ...overdue.map((tx) => _TxCard(tx: tx, overdue: true, onTap: () => _openTxDetail(tx))),
+      ],
+      if (upcoming.isNotEmpty) ...[
+        _GroupHeader('A vencer', kOrange, upcoming.length),
+        ...upcoming.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
+      ],
+      if (paid.isNotEmpty) ...[
+        _GroupHeader('Pago', kGreen, paid.length),
+        ...paid.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
+      ],
+      if (noStatus.isNotEmpty) ...[
+        _GroupHeader('Sem status', kMuted, noStatus.length),
+        ...noStatus.map((tx) => _TxCard(tx: tx, onTap: () => _openTxDetail(tx))),
+      ],
+    ];
   }
 }
 
@@ -572,6 +745,273 @@ class _Groups {
   final List<Transaction> paid, overdue, upcoming, noStatus;
   const _Groups({required this.paid, required this.overdue,
       required this.upcoming, required this.noStatus});
+}
+
+// ── Chip de status ────────────────────────────────────────────
+class _StatusChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  final Color color;
+  final VoidCallback onTap;
+  const _StatusChip({
+    required this.label, required this.active,
+    required this.onTap, this.color = kPurple,
+  });
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: active ? color.withOpacity(0.18) : kCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: active ? color.withOpacity(0.5) : kBorder),
+      ),
+      child: Text(label,
+          style: TextStyle(fontSize: 12,
+              color: active ? color : kMuted,
+              fontWeight: active ? FontWeight.w600 : FontWeight.normal)),
+    ),
+  );
+}
+
+// ── Chip de categoria ─────────────────────────────────────────
+class _CatChip extends StatelessWidget {
+  final String label, icon;
+  final bool active;
+  final VoidCallback onTap;
+  const _CatChip({required this.label, required this.icon,
+      required this.active, required this.onTap});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: active ? kPurple.withOpacity(0.15) : kCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: active ? kPurple.withOpacity(0.4) : kBorder),
+      ),
+      child: Text('${icon.isEmpty ? '' : '$icon '}$label',
+          style: TextStyle(fontSize: 11,
+              color: active ? kPurple : kMuted,
+              fontWeight: active ? FontWeight.w600 : FontWeight.normal)),
+    ),
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// _ChartsView — gráficos do cartão
+// ─────────────────────────────────────────────────────────────
+
+class _ChartsView extends StatefulWidget {
+  final Map<String, double> categoryTotals;
+  final _Groups groups;
+  final NumberFormat fmt;
+  const _ChartsView({
+    required this.categoryTotals,
+    required this.groups,
+    required this.fmt,
+  });
+  @override
+  State<_ChartsView> createState() => _ChartsViewState();
+}
+
+class _ChartsViewState extends State<_ChartsView> {
+  int? _touchedIndex;
+
+  // Paleta de cores cíclica para categorias
+  static const _palette = [
+    kPurple, kGreen, kOrange, Color(0xFF06B6D4), Color(0xFFF472B6),
+    Color(0xFFF59E0B), Color(0xFF10B981), Color(0xFF8B5CF6), Color(0xFFEF4444),
+    Color(0xFF3B82F6),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt    = widget.fmt;
+    final totals = widget.categoryTotals;
+    final grand  = totals.values.fold(0.0, (s, v) => s + v);
+    final groups = widget.groups;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        // ── Resumo de status ──────────────────────────────
+        Card(
+          color: kCard,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              Expanded(child: _SummaryTile(
+                label: 'Pago',
+                amount: groups.paid.fold(0.0, (s, t) => s + t.amount),
+                color: kGreen,
+              )),
+              Container(width: 1, height: 36, color: kBorder),
+              Expanded(child: _SummaryTile(
+                label: 'Em aberto',
+                amount: groups.overdue.fold(0.0, (s, t) => s + t.amount),
+                color: kRed,
+              )),
+              Container(width: 1, height: 36, color: kBorder),
+              Expanded(child: _SummaryTile(
+                label: 'A vencer',
+                amount: groups.upcoming.fold(0.0, (s, t) => s + t.amount),
+                color: kOrange,
+              )),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // ── Gráfico de pizza — por categoria ─────────────
+        if (totals.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('Por categoria',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          ),
+          Card(
+            color: kCard,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                SizedBox(
+                  height: 200,
+                  child: PieChart(
+                    PieChartData(
+                      pieTouchData: PieTouchData(
+                        touchCallback: (evt, resp) {
+                          setState(() {
+                            _touchedIndex = resp?.touchedSection?.touchedSectionIndex;
+                          });
+                        },
+                      ),
+                      sectionsSpace: 2,
+                      centerSpaceRadius: 44,
+                      sections: totals.entries.toList().asMap().entries.map((e) {
+                        final idx   = e.key;
+                        final entry = e.value;
+                        final pct   = grand > 0 ? (entry.value / grand * 100) : 0.0;
+                        final isTouched = idx == _touchedIndex;
+                        return PieChartSectionData(
+                          color: _palette[idx % _palette.length],
+                          value: entry.value,
+                          title: isTouched ? '${pct.toStringAsFixed(1)}%' : '',
+                          radius: isTouched ? 68 : 56,
+                          titleStyle: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700,
+                              color: Colors.white),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Legenda
+                ...totals.entries.toList().asMap().entries.map((e) {
+                  final idx   = e.key;
+                  final entry = e.value;
+                  final pct   = grand > 0 ? entry.value / grand * 100 : 0.0;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Container(
+                        width: 10, height: 10,
+                        decoration: BoxDecoration(
+                          color: _palette[idx % _palette.length],
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(entry.key,
+                          style: const TextStyle(fontSize: 12))),
+                      Text('${pct.toStringAsFixed(1)}%',
+                          style: const TextStyle(fontSize: 11, color: kMuted)),
+                      const SizedBox(width: 8),
+                      Text(fmt.format(entry.value),
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w600)),
+                    ]),
+                  );
+                }),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // ── Gráfico de barras — status ────────────────────
+        Card(
+          color: kCard,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Distribuição por status',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 160,
+                child: BarChart(
+                  BarChartData(
+                    alignment: BarChartAlignment.spaceAround,
+                    maxY: [
+                      groups.paid.fold(0.0, (s, t) => s + t.amount),
+                      groups.overdue.fold(0.0, (s, t) => s + t.amount),
+                      groups.upcoming.fold(0.0, (s, t) => s + t.amount),
+                    ].fold(0.0, (a, b) => a > b ? a : b) * 1.2 + 1,
+                    barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
+                          fmt.format(rod.toY),
+                          const TextStyle(color: Colors.white, fontSize: 11),
+                        ),
+                      ),
+                    ),
+                    titlesData: FlTitlesData(
+                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles:  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      bottomTitles: AxisTitles(sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (val, _) {
+                          const labels = ['Pago', 'Vencido', 'A vencer'];
+                          if (val.toInt() < labels.length) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(labels[val.toInt()],
+                                  style: const TextStyle(fontSize: 10, color: kMuted)),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      )),
+                    ),
+                    gridData: const FlGridData(show: false),
+                    borderData: FlBorderData(show: false),
+                    barGroups: [
+                      BarChartGroupData(x: 0, barRods: [BarChartRodData(
+                        toY: groups.paid.fold(0.0, (s, t) => s + t.amount),
+                        color: kGreen, width: 32, borderRadius: BorderRadius.circular(4))]),
+                      BarChartGroupData(x: 1, barRods: [BarChartRodData(
+                        toY: groups.overdue.fold(0.0, (s, t) => s + t.amount),
+                        color: kRed, width: 32, borderRadius: BorderRadius.circular(4))]),
+                      BarChartGroupData(x: 2, barRods: [BarChartRodData(
+                        toY: groups.upcoming.fold(0.0, (s, t) => s + t.amount),
+                        color: kOrange, width: 32, borderRadius: BorderRadius.circular(4))]),
+                    ],
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _SummaryTile extends StatelessWidget {
