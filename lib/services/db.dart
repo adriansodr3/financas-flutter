@@ -962,21 +962,32 @@ class DB {
   /// Totais agregados de todos os cartões do usuário em um mês.
   /// Retorna {paid, open, upcoming} em valor absoluto.
   static Future<({double paid, double open, double upcoming})>
-      getCardsTotals({required int year, required int month}) async {
-    final start = '$year-${month.toString().padLeft(2, '0')}-01';
-    final endM  = month == 12 ? 1 : month + 1;
-    final endY  = month == 12 ? year + 1 : year;
-    final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+      getCardsTotals({int? year, int? month, String? dateFrom, String? dateTo}) async {
     final today = DateTime.now();
 
-    final data = await _sb
+    // Monta query base
+    var q = _sb
         .from('transactions')
         .select('amount, is_paid, date')
         .eq('user_id', uid)
         .eq('type', 'expense')
-        .not('credit_card_id', 'is', null)
-        .gte('date', start)
-        .lt('date', end) as List;
+        .not('credit_card_id', 'is', null);
+
+    // Aplica filtro de período
+    if (dateFrom != null && dateTo != null) {
+      // Range customizado
+      q = q.gte('date', dateFrom).lte('date', dateTo);
+    } else if (year != null && month != null) {
+      // Mês específico
+      final start = '$year-${month.toString().padLeft(2, '0')}-01';
+      final endM  = month == 12 ? 1 : month + 1;
+      final endY  = month == 12 ? year + 1 : year;
+      final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+      q = q.gte('date', start).lt('date', end);
+    }
+    // Se nenhum filtro → busca tudo (sem .gte/.lt)
+
+    final data = await q as List;
 
     double paid = 0, open = 0, upcoming = 0;
     for (final row in data) {

@@ -17,11 +17,19 @@ class CreditCardsScreen extends StatefulWidget {
   State<CreditCardsScreen> createState() => CreditCardsScreenState();
 }
 
+// Período do resumo de cartões
+enum _CardPeriod { currentMonth, custom, all }
+
 class CreditCardsScreenState extends State<CreditCardsScreen> {
   List<CreditCard> _cards = [];
   bool _loading = true;
   bool _showArchived = false;
   ({double paid, double open, double upcoming})? _totals;
+
+  // Período selecionado
+  _CardPeriod _period = _CardPeriod.currentMonth;
+  DateTime? _customFrom;
+  DateTime? _customTo;
 
   @override
   void initState() {
@@ -34,9 +42,28 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
     setState(() => _loading = true);
     final now = DateTime.now();
     try {
+      Future<dynamic> totalsFuture;
+      switch (_period) {
+        case _CardPeriod.currentMonth:
+          totalsFuture = DB.getCardsTotals(year: now.year, month: now.month);
+          break;
+        case _CardPeriod.all:
+          totalsFuture = DB.getCardsTotals();
+          break;
+        case _CardPeriod.custom:
+          if (_customFrom != null && _customTo != null) {
+            totalsFuture = DB.getCardsTotals(
+              dateFrom: _customFrom!.toIso8601String().substring(0, 10),
+              dateTo: _customTo!.toIso8601String().substring(0, 10),
+            );
+          } else {
+            totalsFuture = DB.getCardsTotals(year: now.year, month: now.month);
+          }
+          break;
+      }
       final results = await Future.wait([
         DB.getCreditCards(includeArchived: _showArchived),
-        DB.getCardsTotals(year: now.year, month: now.month),
+        totalsFuture,
       ]);
       if (mounted) setState(() {
         _cards  = results[0] as List<CreditCard>;
@@ -46,6 +73,40 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final from = await showDatePicker(
+      context: context,
+      initialDate: _customFrom ?? DateTime(now.year, now.month, 1),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030, 12, 31),
+      helpText: 'Data inicial',
+      builder: (c, child) => Theme(
+        data: Theme.of(c).copyWith(
+            colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+        child: child!),
+    );
+    if (from == null || !mounted) return;
+    final to = await showDatePicker(
+      context: context,
+      initialDate: _customTo ?? DateTime(now.year, now.month + 1, 0),
+      firstDate: from,
+      lastDate: DateTime(2030, 12, 31),
+      helpText: 'Data final',
+      builder: (c, child) => Theme(
+        data: Theme.of(c).copyWith(
+            colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+        child: child!),
+    );
+    if (to == null || !mounted) return;
+    setState(() {
+      _customFrom = from;
+      _customTo   = to;
+      _period     = _CardPeriod.custom;
+    });
+    load();
   }
 
   Future<void> _openForm([CreditCard? card]) async {
@@ -118,9 +179,22 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
           : _cards.isEmpty
               ? _EmptyCards(onAdd: _openForm)
               : CustomScrollView(slivers: [
-                  // ── Resumo do mês ──
+                  // ── Resumo com seletor de período ──
                   if (_totals != null) SliverToBoxAdapter(
-                    child: _CardsSummary(totals: _totals!),
+                    child: _CardsSummary(
+                      totals: _totals!,
+                      period: _period,
+                      customFrom: _customFrom,
+                      customTo: _customTo,
+                      onPeriodChanged: (p) {
+                        if (p == _CardPeriod.custom) {
+                          _pickCustomRange();
+                        } else {
+                          setState(() => _period = p);
+                          load();
+                        }
+                      },
+                    ),
                   ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
@@ -145,29 +219,76 @@ class CreditCardsScreenState extends State<CreditCardsScreen> {
   }
 }
 
-// ── Resumo mensal dos cartões ─────────────────────────────────
+// ── Resumo com seletor de período ────────────────────────────
 
 class _CardsSummary extends StatelessWidget {
   final ({double paid, double open, double upcoming}) totals;
-  const _CardsSummary({required this.totals});
+  final _CardPeriod period;
+  final DateTime? customFrom;
+  final DateTime? customTo;
+  final void Function(_CardPeriod) onPeriodChanged;
+
+  const _CardsSummary({
+    required this.totals,
+    required this.period,
+    required this.onPeriodChanged,
+    this.customFrom,
+    this.customTo,
+  });
+
+  String get _periodLabel {
+    final months = ['Jan','Fev','Mar','Abr','Mai','Jun',
+                    'Jul','Ago','Set','Out','Nov','Dez'];
+    switch (period) {
+      case _CardPeriod.currentMonth:
+        final now = DateTime.now();
+        return '${months[now.month - 1]}/${now.year}';
+      case _CardPeriod.all:
+        return 'Tudo';
+      case _CardPeriod.custom:
+        if (customFrom != null && customTo != null) {
+          final f = '${customFrom!.day.toString().padLeft(2,'0')}/${customFrom!.month.toString().padLeft(2,'0')}';
+          final t = '${customTo!.day.toString().padLeft(2,'0')}/${customTo!.month.toString().padLeft(2,'0')}/${customTo!.year}';
+          return '$f – $t';
+        }
+        return 'Personalizado';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final months = ['Jan','Fev','Mar','Abr','Mai','Jun',
-                    'Jul','Ago','Set','Out','Nov','Dez'];
-    final label = '${months[now.month - 1]}/${now.year}';
     final fmt = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text('Resumo · $label',
+        // Linha título + seletor
+        Row(children: [
+          Text('Resumo · $_periodLabel',
               style: const TextStyle(fontSize: 13, color: kMuted,
                   fontWeight: FontWeight.w600, letterSpacing: 0.4)),
-        ),
+          const Spacer(),
+          // Chips de período
+          _PeriodChip(
+            label: 'Mês',
+            selected: period == _CardPeriod.currentMonth,
+            onTap: () => onPeriodChanged(_CardPeriod.currentMonth),
+          ),
+          const SizedBox(width: 6),
+          _PeriodChip(
+            label: 'Período',
+            selected: period == _CardPeriod.custom,
+            onTap: () => onPeriodChanged(_CardPeriod.custom),
+            icon: Icons.date_range_outlined,
+          ),
+          const SizedBox(width: 6),
+          _PeriodChip(
+            label: 'Tudo',
+            selected: period == _CardPeriod.all,
+            onTap: () => onPeriodChanged(_CardPeriod.all),
+          ),
+        ]),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(child: _SummaryChip(
             label: 'Pago',
@@ -229,6 +350,40 @@ class _SummaryChip extends StatelessWidget {
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           overflow: TextOverflow.ellipsis),
     ]),
+  );
+}
+
+class _PeriodChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  const _PeriodChip({required this.label, required this.selected,
+      required this.onTap, this.icon});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: selected ? kPurple : kPurple.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+            color: selected ? kPurple : kPurple.withOpacity(0.25)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[
+          Icon(icon, size: 11,
+              color: selected ? Colors.white : kPurple),
+          const SizedBox(width: 3),
+        ],
+        Text(label, style: TextStyle(
+            fontSize: 11, fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : kPurple)),
+      ]),
+    ),
   );
 }
 
