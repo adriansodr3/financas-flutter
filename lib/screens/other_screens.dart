@@ -338,13 +338,8 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
     final instCtrl  = TextEditingController();
     final parcCtrl  = TextEditingController();
     final _now = DateTime.now();
-    // dateCtrl = data da compra (quando cartão) ou data de início (sem cartão)
+    // dateCtrl = vencimento da 1ª parcela (pré-preenchido pelo cartão ou manual)
     final dateCtrl  = TextEditingController(text: '${_now.year}-${_now.month.toString().padLeft(2,"0")}-${_now.day.toString().padLeft(2,"0")}');
-
-    String _fmtIso(String iso) {
-      final d = DateTime.tryParse(iso); if (d == null) return iso;
-      return '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')}/${d.year}';
-    }
 
     final ok = await showModalBottomSheet<bool>(
       context: context, isScrollControlled: true,
@@ -380,53 +375,41 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   const DropdownMenuItem(value: null, child: Text('Nenhum')),
                   ...availableCards.map((c) => DropdownMenuItem(value: c, child: Text(c.name))),
                 ],
-                onChanged: (c) => setSt(() => selCard = c),
+                onChanged: (c) => setSt(() {
+                  selCard = c;
+                  // Pré-preenche o vencimento da 1ª parcela com base em hoje
+                  if (c != null) {
+                    dateCtrl.text = c.suggestBillingDate(DateTime.now());
+                  }
+                }),
               ),
               const SizedBox(height: 12),
             ],
-            // Data da compra (com cartão) ou Início (sem cartão)
-            Builder(builder: (_) {
-              final hasCard = selCard != null;
-              // Quando tem cartão, calcula o vencimento da 1ª parcela ao vivo
-              final purchaseDate = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
-              final billingDate = hasCard ? selCard!.suggestBillingDate(purchaseDate) : null;
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                TextField(
-                  controller: dateCtrl,
-                  readOnly: true,
-                  onTap: () async {
-                    final initial = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: initial,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2035),
-                      builder: (c, child) => Theme(
-                        data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
-                        child: child!),
-                    );
-                    if (picked != null && ctx.mounted) {
-                      setSt(() { dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}'; });
-                    }
-                  },
-                  decoration: InputDecoration(
-                    labelText: hasCard ? 'Data da compra' : 'Início',
-                    prefixIcon: const Icon(Icons.calendar_today_outlined, color: kMuted),
-                    suffixIcon: const Icon(Icons.edit_calendar_outlined, color: kMuted),
-                  ),
-                ),
-                if (hasCard && billingDate != null) ...[
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Text(
-                      '1ª parcela vence em ${_fmtIso(billingDate)}',
-                      style: const TextStyle(fontSize: 12, color: kMuted),
-                    ),
-                  ),
-                ],
-              ]);
-            }),
+            // Vencimento da 1ª parcela (editável mesmo com cartão)
+            TextField(
+              controller: dateCtrl,
+              readOnly: true,
+              onTap: () async {
+                final initial = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
+                final picked = await showDatePicker(
+                  context: ctx,
+                  initialDate: initial,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                  builder: (c, child) => Theme(
+                    data: Theme.of(c).copyWith(colorScheme: const ColorScheme.dark(primary: kPurple, surface: kSurface)),
+                    child: child!),
+                );
+                if (picked != null && ctx.mounted) {
+                  setSt(() { dateCtrl.text = '${picked.year}-${picked.month.toString().padLeft(2, "0")}-${picked.day.toString().padLeft(2, "0")}'; });
+                }
+              },
+              decoration: InputDecoration(
+                labelText: selCard != null ? 'Vencimento da 1ª parcela' : 'Início',
+                prefixIcon: const Icon(Icons.calendar_today_outlined, color: kMuted),
+                suffixIcon: const Icon(Icons.edit_calendar_outlined, color: kMuted),
+              ),
+            ),
             const SizedBox(height: 12),
             CategorySelector(
               type: 'expense',
@@ -444,12 +427,9 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   setSt(() => formError = 'Informe uma descrição, valor positivo e de 1 a 120 parcelas.');
                   return;
                 }
-                // Com cartão: startDate = data de vencimento da 1ª parcela
-                // Sem cartão: startDate = data de início informada
-                final purchaseDate = DateTime.tryParse(dateCtrl.text) ?? DateTime.now();
-                final startDate = selCard != null
-                    ? selCard!.suggestBillingDate(purchaseDate)
-                    : dateCtrl.text.trim();
+                // startDate = data do campo (vencimento da 1ª parcela)
+                // calculado pelo cartão ou ajustado manualmente
+                final startDate = dateCtrl.text.trim();
                 setSt(() { saving = true; formError = null; });
                 try {
                   await DB.createInstallment(
