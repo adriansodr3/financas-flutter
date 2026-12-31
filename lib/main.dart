@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'services/db.dart';
+import 'services/page_color.dart';
 import 'services/push_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/set_password_screen.dart';
@@ -83,9 +84,13 @@ class FinancasApp extends StatelessWidget {
       builder: (_, themeId, __) {
         final cfg = themeById(themeId);
         applyThemeColors(cfg);   // atualiza kBg, kPurple, etc. antes do rebuild
+        setPageColor(cfg.bg.value);
         return MaterialApp(
         title: 'Finanças Pessoais',
+        color: cfg.bg,
         theme: buildTheme(cfg),
+        builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle(cfg), child: child!),
         debugShowCheckedModeBanner: false,
         home: const _AuthGate(),
       );

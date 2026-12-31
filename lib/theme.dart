@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 // ── Cores semânticas (independentes do tema) ──────────────
@@ -149,6 +150,11 @@ const kThemes = <AppThemeConfig>[
 AppThemeConfig themeById(String id) =>
     kThemes.firstWhere((t) => t.id == id, orElse: () => kThemes.first);
 
+/// Barra de status com a cor de fundo do tema, igual em todas as telas.
+SystemUiOverlayStyle overlayStyle(AppThemeConfig t) =>
+    (t.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+        .copyWith(statusBarColor: t.bg);
+
 // ── Builder de ThemeData a partir de AppThemeConfig ───────
 ThemeData buildTheme(AppThemeConfig t) {
   final base = t.isDark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
@@ -200,7 +206,8 @@ ThemeData buildTheme(AppThemeConfig t) {
       backgroundColor: t.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
     appBarTheme: AppBarTheme(
-      backgroundColor: t.surface, foregroundColor: t.text, elevation: 0),
+      backgroundColor: t.surface, foregroundColor: t.text, elevation: 0,
+      systemOverlayStyle: overlayStyle(t)),
     popupMenuTheme: PopupMenuThemeData(color: t.surface),
     chipTheme: ChipThemeData(
       backgroundColor: t.card,
