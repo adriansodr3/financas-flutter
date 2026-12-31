@@ -197,27 +197,17 @@ jobs:
           if os.path.exists(index_path):
               html = open(index_path).read()
 
-              # O iOS pinta o topo da tela com o fundo da página. A cor do tema
-              # salvo entra antes do Flutter; ele reaproveita a meta por este id.
-              page_color = '''
-            <meta id="flutterweb-theme" name="theme-color" content="#0F1117">
-            <style>html, body { background-color: var(--app-bg, #0F1117); }</style>
-            <script>
-              window.setAppBackground = function(color) {
-                if (!/^#[0-9a-f]{6}$/i.test(color || "")) return;
-                document.documentElement.style.setProperty("--app-bg", color);
-                var meta = document.getElementById("flutterweb-theme");
-                if (meta) meta.content = color;
-                try { localStorage.setItem("app_bg", color); } catch (e) {}
-              };
-              try { setAppBackground(localStorage.getItem("app_bg")); } catch (e) {}
-            </script>
-          '''
-              if 'setAppBackground' not in html:
-                  html = html.replace('</head>', page_color + '</head>')
+              # Cor do tema antes do Flutter (o iOS a usa no topo da tela) e
+              # animação de abertura. O Flutter reaproveita a meta pelo id.
+              if 'id="splash"' not in html:
+                  head = open('.github/web/head.html').read()
+                  splash = open('.github/web/splash.html').read()
+                  html = html.replace('</head>', head + '</head>', 1)
+                  html = html.replace('<body>', '<body>\n' + splash, 1)
+                  assert 'setAppColors' in html and 'id="splash"' in html
 
               open(index_path, 'w').write(html)
-              print('index.html atualizado com a cor da página')
+              print('index.html atualizado com cores e abertura')
           PYEOF
 
       - name: Setup Node

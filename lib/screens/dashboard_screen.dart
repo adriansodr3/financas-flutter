@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../models/tx_filter.dart';
 import '../models/expense_payment_totals.dart';
 import '../services/db.dart';
+import '../services/page_color.dart';
 import '../theme.dart';
 import '../widgets/tx_search.dart';
 import '../widgets/widgets.dart';
@@ -321,6 +322,7 @@ class DashboardScreenState extends State<DashboardScreen> {
         setState(() { _loading = false; _loadFailed = true; });
       }
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => hideSplash());
   }
 
   void _prevMonth() {

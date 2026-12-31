@@ -84,7 +84,7 @@ class FinancasApp extends StatelessWidget {
       builder: (_, themeId, __) {
         final cfg = themeById(themeId);
         applyThemeColors(cfg);   // atualiza kBg, kPurple, etc. antes do rebuild
-        setPageColor(cfg.bg.value);
+        setPageColors(bg: cfg.bg.value, accent: cfg.accent.value, text: cfg.text.value);
         return MaterialApp(
         title: 'Finanças Pessoais',
         color: cfg.bg,
@@ -190,13 +190,13 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           stream: Supabase.instance.client.auth.onAuthStateChange,
           builder: (context, snapshot) {
             final session = Supabase.instance.client.auth.currentSession;
-            if (session == null) return const LoginScreen();
+            if (session == null) return const _Ready(child: LoginScreen());
             final uid = session.user.id;
             if (setup != null) {
-              return SetPasswordScreen(recovery: setup == PasswordSetup.recovery);
+              return _Ready(child: SetPasswordScreen(recovery: setup == PasswordSetup.recovery));
             }
             if (_approvalUser == uid && _approvalFailed) {
-              return Scaffold(body: Center(child: Padding(
+              return _Ready(child: Scaffold(body: Center(child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('Não foi possível verificar a aprovação da conta.',
@@ -209,20 +209,40 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
                   TextButton(onPressed: () => Supabase.instance.client.auth.signOut(),
                     child: const Text('Sair da conta')),
                 ]),
-              )));
+              ))));
             }
             if (_approvalUser != uid || _isApproved == null) {
               _checkApproval(uid);
               return Scaffold(
                 body: Center(child: CircularProgressIndicator(color: kPurple)));
             }
-            if (!_isApproved!) return const PendingApprovalScreen();
+            if (!_isApproved!) return const _Ready(child: PendingApprovalScreen());
             return const _MainShell();
           },
         );
       },
     );
   }
+}
+
+/// Encerra a abertura quando a primeira tela de verdade aparece. A tela
+/// principal faz isso por conta própria, já com os dados carregados.
+class _Ready extends StatefulWidget {
+  final Widget child;
+  const _Ready({required this.child});
+  @override
+  State<_Ready> createState() => _ReadyState();
+}
+
+class _ReadyState extends State<_Ready> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => hideSplash());
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _MainShell extends StatefulWidget {
@@ -237,6 +257,8 @@ class _MainShellState extends State<_MainShell> {
   @override
   void initState() {
     super.initState();
+    // Rede lenta: a abertura não espera os dados para sempre.
+    Timer(const Duration(seconds: 4), hideSplash);
     unawaited(_enableAlerts());
   }
 
