@@ -213,11 +213,13 @@ class FriendsScreenState extends State<FriendsScreen> {
     super.initState();
     _wasOpen = _session.isOpen;
     _session.addListener(_onSession);
+    socialBadge.addListener(_onBadge);
   }
 
   @override
   void dispose() {
     _session.removeListener(_onSession);
+    socialBadge.removeListener(_onBadge);
     super.dispose();
   }
 
@@ -227,6 +229,9 @@ class FriendsScreenState extends State<FriendsScreen> {
     if (!open) { _previews.clear(); _friends = null; }
     _wasOpen = open;
   }
+
+  // Chegou pedido ou mensagem com a lista na tela.
+  void _onBadge() { if (_session.isOpen && _friends != null) _loadFriends(); }
 
   Future<void> load() async {
     if (_session.isOpen) {

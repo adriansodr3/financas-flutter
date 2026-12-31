@@ -366,11 +366,6 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
     });
   }
 
-  Widget _withBadge(IconData icon) => ValueListenableBuilder<int>(
-    valueListenable: socialBadge,
-    builder: (_, n, __) => Badge(isLabelVisible: n > 0, label: Text(n > 99 ? '99+' : '$n'), child: Icon(icon)),
-  );
-
   @override
   Widget build(BuildContext context) {
     final screens = <Widget>[
@@ -389,27 +384,64 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
 
     return Scaffold(
       body: SafeArea(child: IndexedStack(index: _idx, children: screens)),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _idx,
-        onDestinationSelected: _onTabChange,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        indicatorColor: kPurple.withOpacity(0.2),
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        height: 68,
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined),           selectedIcon: Icon(Icons.home),              label: 'Inicio'),
-          const NavigationDestination(icon: Icon(Icons.receipt_long_outlined),   selectedIcon: Icon(Icons.receipt_long),      label: 'Lancamentos'),
-          const NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Parcelas'),
-          const NavigationDestination(icon: Icon(Icons.push_pin_outlined),       selectedIcon: Icon(Icons.push_pin),          label: 'Fixos'),
-          const NavigationDestination(icon: Icon(Icons.swap_horiz_outlined),     selectedIcon: Icon(Icons.swap_horiz),        label: 'A receber'),
-          const NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Cartoes'),
-          const NavigationDestination(icon: Icon(Icons.bar_chart_outlined),      selectedIcon: Icon(Icons.bar_chart),         label: 'Relatorios'),
-          const NavigationDestination(icon: Icon(Icons.label_outline),           selectedIcon: Icon(Icons.label),             label: 'Categorias'),
-          const NavigationDestination(icon: Icon(Icons.savings_outlined),        selectedIcon: Icon(Icons.savings),           label: 'Investimentos'),
-          NavigationDestination(icon: _withBadge(Icons.group_outlined),    selectedIcon: _withBadge(Icons.group),       label: 'Amigos'),
-          const NavigationDestination(icon: Icon(Icons.person_outline),          selectedIcon: Icon(Icons.person),            label: 'Perfil'),
-        ],
-      ),
+      bottomNavigationBar: _TabBar(selected: _idx, onTap: _onTabChange),
     );
   }
+}
+
+/// Barra de abas. Com muitas abas, o nome da atual não cabe na largura do
+/// próprio ícone: ele avança sobre os vizinhos, que não mostram nome.
+class _TabBar extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onTap;
+  const _TabBar({required this.selected, required this.onTap});
+
+  static const _tabs = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home, 'Início'),
+    (Icons.receipt_long_outlined, Icons.receipt_long, 'Lançamentos'),
+    (Icons.view_week_outlined, Icons.view_week, 'Parcelas'),
+    (Icons.push_pin_outlined, Icons.push_pin, 'Fixos'),
+    (Icons.swap_horiz_outlined, Icons.swap_horiz, 'A receber'),
+    (Icons.credit_card_outlined, Icons.credit_card, 'Cartões'),
+    (Icons.bar_chart_outlined, Icons.bar_chart, 'Relatórios'),
+    (Icons.label_outline, Icons.label, 'Categorias'),
+    (Icons.savings_outlined, Icons.savings, 'Investimentos'),
+    (Icons.group_outlined, Icons.group, 'Amigos'),
+    (Icons.person_outline, Icons.person, 'Perfil'),
+  ];
+
+  Widget _icon(int i, bool on) {
+    final icon = Icon(on ? _tabs[i].$2 : _tabs[i].$1, size: 24, color: on ? kPurple : kTextDim);
+    if (i != _MainShellState._friendsTab) return icon;
+    return ValueListenableBuilder<int>(
+      valueListenable: socialBadge,
+      builder: (_, n, __) => Badge(isLabelVisible: n > 0, label: Text(n > 99 ? '99+' : '$n'), child: icon),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surface,
+    child: SafeArea(top: false, child: SizedBox(height: 68, child: Row(children: [
+      for (var i = 0; i < _tabs.length; i++)
+        Expanded(child: Semantics(
+          button: true, selected: i == selected, label: _tabs[i].$3,
+          child: InkResponse(
+            onTap: () => onTap(i), radius: 32,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180), height: 32, alignment: Alignment.center,
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
+                  color: kPurple.withOpacity(i == selected ? 0.2 : 0)),
+                child: _icon(i, i == selected),
+              ),
+              if (i == selected) SizedBox(height: 18, child: OverflowBox(
+                maxWidth: 110,
+                child: ExcludeSemantics(child: Text(_tabs[i].$3, maxLines: 1,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: kText))))),
+            ]),
+          ),
+        )),
+    ]))),
+  );
 }
