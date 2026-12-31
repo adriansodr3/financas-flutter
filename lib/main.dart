@@ -403,17 +403,17 @@ const _tabs = <(IconData, IconData, String)>[
   (Icons.person_outline, Icons.person, 'Perfil'),
 ];
 
-/// Barra flutuante com as quatro telas mais usadas; as demais ficam no Menu.
+/// Barra flutuante com as telas escolhidas; as demais ficam no Menu.
 class _TabBar extends StatelessWidget {
-  static const _main = [0, 1, 5, _MainShellState._friendsTab];
-  static const _others = [2, 3, 4, 6, 8, 7, 10];
+  static const _main = [0, 2, 3];
+  static const _others = [1, 5, 4, _MainShellState._friendsTab, 6, 8, 7, 10];
 
   final int selected;
   final ValueChanged<int> onTap;
   const _TabBar({required this.selected, required this.onTap});
 
-  Future<void> _openMenu(BuildContext context) async {
-    final tab = await showModalBottomSheet<int>(context: context, isScrollControlled: true,
+  void _openMenu(BuildContext context) {
+    showModalBottomSheet<void>(context: context, isScrollControlled: true,
       builder: (ctx) => SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -423,7 +423,6 @@ class _TabBar extends StatelessWidget {
           for (final i in _others) _menuItem(ctx, i),
         ]),
       )));
-    if (tab != null) onTap(tab);
   }
 
   Widget _menuItem(BuildContext context, int i) {
@@ -431,7 +430,10 @@ class _TabBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: ListTile(
-        onTap: () => Navigator.pop(context, i),
+        onTap: () {
+          Navigator.pop(context);
+          onTap(i); // no próprio toque: o Face ID de Amigos depende disso
+        },
         selected: on, selectedTileColor: kPurple.withOpacity(0.12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -440,7 +442,13 @@ class _TabBar extends StatelessWidget {
           child: Icon(on ? _tabs[i].$2 : _tabs[i].$1, color: kPurple, size: 21)),
         title: Text(_tabs[i].$3, style: TextStyle(fontSize: 15, color: kText,
           fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
-        trailing: Icon(Icons.chevron_right, color: kMuted, size: 20),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (i == _MainShellState._friendsTab) ValueListenableBuilder<int>(
+            valueListenable: socialBadge,
+            builder: (_, n, __) => n > 0 ? Badge(label: Text(n > 99 ? '99+' : '$n')) : const SizedBox.shrink()),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right, color: kMuted, size: 20),
+        ]),
       ),
     );
   }
@@ -485,9 +493,9 @@ class _TabBar extends StatelessWidget {
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Row(children: [
           for (final i in _main)
             _item(icon: i == selected ? _tabs[i].$2 : _tabs[i].$1, label: _tabs[i].$3, on: i == selected,
-              onTap: () => onTap(i), badge: i == _MainShellState._friendsTab),
+              onTap: () => onTap(i)),
           _item(icon: Icons.grid_view_rounded, label: 'Menu', on: _others.contains(selected),
-            onTap: () => _openMenu(context)),
+            onTap: () => _openMenu(context), badge: true), // avisos de Amigos
         ])),
       ),
     ),
