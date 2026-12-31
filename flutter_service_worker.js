@@ -9,8 +9,8 @@ const RESOURCES = {"version.json": "632b95e539fdac973c1693b433be4fa7",
 "icons/Icon-maskable-192.png": "c457ef57daa1d16f64b27b786ec2ea3c",
 "icons/Icon-maskable-512.png": "301a7604d45b3e739efc881eb04896ea",
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
-"index.html": "ba1ff2f55d4d36412f16fc32a52bd6c8",
-"/": "ba1ff2f55d4d36412f16fc32a52bd6c8",
+"index.html": "4f341f8336845873bf2c40217566f2f7",
+"/": "4f341f8336845873bf2c40217566f2f7",
 "canvaskit/canvaskit.js": "738255d00768497e86aa4ca510cce1e1",
 "canvaskit/skwasm.worker.js": "bfb704a6c714a75da9ef320991e88b03",
 "canvaskit/canvaskit.wasm": "9251bb81ae8464c4df3b072f84aa969b",
@@ -22,15 +22,15 @@ const RESOURCES = {"version.json": "632b95e539fdac973c1693b433be4fa7",
 "canvaskit/skwasm.js": "5d4f9263ec93efeb022bb14a3881d240",
 "canvaskit/skwasm.wasm": "4051bfc27ba29bf420d17aa0c3a98bce",
 "assets/AssetManifest.bin.json": "a1fee2517bf598633e2f67fcf3e26c94",
-"assets/NOTICES": "58949fee6a30a7fdddf30fd131cc4719",
+"assets/NOTICES": "407238de7a91b2120870c5c14fe9fbd1",
 "assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
 "assets/AssetManifest.json": "99914b932bd37a50b983c5e7c90ae93b",
 "assets/AssetManifest.bin": "0b0a3415aad49b6e9bf965ff578614f9",
-"assets/fonts/MaterialIcons-Regular.otf": "075b3ff5d53f4166c22ff355b989ba41",
+"assets/fonts/MaterialIcons-Regular.otf": "48eaaed61cf66fa29e5ed6caf255b847",
 "assets/FontManifest.json": "7b2a36307916a9721811788013e65289",
-"flutter_bootstrap.js": "77a38395ef7dbca4b012f61da6cf869e",
+"flutter_bootstrap.js": "4856fa2668cc6992defa1126c5916b92",
 "manifest.json": "f6c110e5b6c5018f8a58ab0f0f1d142c",
-"main.dart.js": "f9a53ae1f426bad657ad5e609c515f9e",
+"main.dart.js": "d0f7e4b4a6c4c574a462aed813221fdb",
 "flutter.js": "383e55f7f3cce5be08fcf1f3881f585c"};
 // The application shell files that are downloaded before a service worker can
 // start.
@@ -216,16 +216,21 @@ self.addEventListener("push", function(event) {
     tag: data.tag || "financas-alert",
     renotify: true,
     vibrate: [200, 100, 200],
+    data: { open: data.open || "" },
   };
   event.waitUntil(self.registration.showNotification(title, opts));
 });
 
 self.addEventListener("notificationclick", function(event) {
   event.notification.close();
+  var tab = (event.notification.data && event.notification.data.open) || "";
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(cs) {
-      for (var c of cs) { if (c.url.includes("/financas-flutter/") && "focus" in c) return c.focus(); }
-      if (clients.openWindow) return clients.openWindow("/financas-flutter/");
+      for (var c of cs) { if (c.url.includes("/financas-flutter/") && "focus" in c) {
+        if (tab) c.postMessage({ open: tab });
+        return c.focus();
+      } }
+      if (clients.openWindow) return clients.openWindow("/financas-flutter/" + (tab ? "?open=" + encodeURIComponent(tab) : ""));
     })
   );
 });
