@@ -7,57 +7,41 @@ class PushService {
   static const _vapidPublicKey =
       String.fromEnvironment('VAPID_PUBLIC_KEY', defaultValue: '');
 
-  /// Retorna o estado atual da permissão: 'granted', 'denied', 'default'.
-  static String get permissionState {
-    try {
-      final n = js.context['Notification'];
-      if (n == null) return 'unsupported';
-      return (n as js.JsObject)['permission'] as String? ?? 'default';
-    } catch (_) {
-      return 'default';
-    }
-  }
-
   /// Retorna a inscrição deste navegador, sem pedir permissão.
   static Future<String?> currentEndpoint() =>
       _readEndpoint('getPushSubscriptionEndpoint');
 
-  /// Solicita permissão e inscreve o dispositivo no push.
-  /// Retorna o mapa da subscription (endpoint, p256dh, auth) ou null se falhar.
-  static Future<Map<String, String>?> subscribe() async {
-    if (_vapidPublicKey.isEmpty) return null;
-
+  /// Inscreve este aparelho. Sem permissão definida, o pedido do sistema abre
+  /// no primeiro toque no app (exigência do iOS); por isso não há tempo limite.
+  /// Retorna endpoint, p256dh e auth, ou null se não houver suporte ou permissão.
+  static Future<Map<String, String>?> autoSubscribe() {
     final completer = Completer<Map<String, String>?>();
+    void finish(Map<String, String>? value) {
+      if (!completer.isCompleted) completer.complete(value);
+    }
 
+    if (_vapidPublicKey.isEmpty) return Future.value(null);
     try {
-      js.context.callMethod('subscribeToPush', [
+      js.context.callMethod('autoSubscribeToPush', [
         _vapidPublicKey,
         js.allowInterop((result) {
-          if (result == null) {
-            completer.complete(null);
-            return;
-          }
           try {
             final r = result as js.JsObject;
-            completer.complete({
+            finish({
               'endpoint': r['endpoint'] as String,
               'p256dh': r['p256dh'] as String,
               'auth': r['auth'] as String,
             });
           } catch (_) {
-            completer.complete(null);
+            finish(null);
           }
         }),
-        js.allowInterop((Object? _) {
-          completer.complete(null);
-        }),
+        js.allowInterop((Object? _) => finish(null)),
       ]);
     } catch (_) {
-      return null;
+      finish(null);
     }
-
-    return completer.future
-        .timeout(const Duration(seconds: 20), onTimeout: () => null);
+    return completer.future;
   }
 
   /// Cancela a inscrição do dispositivo. Retorna o endpoint removido ou null.

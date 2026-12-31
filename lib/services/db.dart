@@ -1124,16 +1124,6 @@ class DB {
         .eq('endpoint', endpoint);
   }
 
-  static Future<bool> hasPushSubscription({String? endpoint}) async {
-    if (endpoint == null || endpoint.isEmpty) return false;
-    final data = await _sb.from('push_subscriptions')
-        .select('id')
-        .eq('user_id', uid)
-        .eq('endpoint', endpoint)
-        .limit(1);
-    return (data as List).isNotEmpty;
-  }
-
   // ── Session validation ────────────────────────────────────
 
   static Future<bool> isSessionValid() async {

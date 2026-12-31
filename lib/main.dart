@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'services/db.dart';
+import 'services/push_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/set_password_screen.dart';
 import 'screens/pending_screen.dart';
@@ -227,6 +228,28 @@ class _MainShell extends StatefulWidget {
 
 class _MainShellState extends State<_MainShell> {
   int _idx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_enableAlerts());
+  }
+
+  /// Avisos de vencimento ficam ligados para quem permite no sistema.
+  Future<void> _enableAlerts() async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final sub = await PushService.autoSubscribe();
+      if (sub == null || !mounted) return;
+      try {
+        await DB.savePushSubscription(
+          endpoint: sub['endpoint']!, p256dh: sub['p256dh']!, auth: sub['auth']!);
+        return;
+      } catch (_) {
+        // Pode ser uma inscrição antiga de outra conta: gera uma nova e repete.
+        if (attempt == 0) await PushService.unsubscribe();
+      }
+    }
+  }
 
   final _dashKey    = GlobalKey<DashboardScreenState>();
   final _txKey      = GlobalKey<TransactionsScreenState>();
