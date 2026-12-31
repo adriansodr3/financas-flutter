@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../models/fixed_totals.dart';
 import '../models/models.dart';
 import '../services/db.dart';
 import '../services/push_service.dart';
@@ -150,6 +151,19 @@ class FixedScreenState extends State<FixedScreen> {
     final amtCtrl   = TextEditingController(text: f.amount.toStringAsFixed(2));
     final dueDayCtrl= TextEditingController(text: f.dueDay?.toString() ?? '');
     Category? selCat = initialCategory;
+    String? selCardId = f.creditCardId;
+    List<CreditCard> cards = [];
+    if (f.type == 'expense') {
+      // Inclui arquivados para não perder o vínculo atual; só ele aparece na lista.
+      try {
+        cards = (await DB.getCreditCards(includeArchived: true))
+            .where((c) => !c.archived || c.id == f.creditCardId).toList();
+      } catch (_) {
+        if (mounted) _showError('Não foi possível carregar os cartões. Tente novamente.');
+        return;
+      }
+      if (!mounted) return;
+    }
     bool saving = false;
     String? formError;
 
@@ -181,6 +195,27 @@ class FixedScreenState extends State<FixedScreen> {
           const SizedBox(height: 16),
           CategorySelector(type: f.type, initial: initialCategory,
             autoSelectFirst: false, onChanged: (c) => selCat = c),
+          if (cards.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              value: selCardId,
+              decoration: const InputDecoration(
+                labelText: 'Cartão de crédito (opcional)',
+                prefixIcon: Icon(Icons.credit_card_outlined, size: 18),
+              ),
+              dropdownColor: kSurface,
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Nenhum')),
+                ...cards.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name))),
+              ],
+              onChanged: (id) => setSt(() {
+                selCardId = id;
+                for (final c in cards) {
+                  if (c.id == id) dueDayCtrl.text = c.billingDay.toString();
+                }
+              }),
+            ),
+          ],
           const SizedBox(height: 20),
           if (formError != null) Padding(padding: const EdgeInsets.only(bottom: 8),
             child: Text(formError!, style: const TextStyle(color: kRed))),
@@ -200,6 +235,7 @@ class FixedScreenState extends State<FixedScreen> {
                   fixedId: f.id, amount: amt, description: desc,
                   categoryId: selCat?.id ?? f.categoryId,
                   fromYear: _year, fromMonth: _month, dueDay: dd,
+                  creditCardId: selCardId,
                 );
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) await load();
@@ -428,9 +464,11 @@ class FixedScreenState extends State<FixedScreen> {
             ? const EmptyState(icon: Icons.push_pin_outlined, message: 'Nenhum fixo cadastrado')
             : RefreshIndicator(onRefresh: load, color: kPurple, child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12,8,12,80),
-                itemCount: _filtered.length,
+                itemCount: _filtered.length + 1,
                 itemBuilder: (_, i) {
-                  final f = _filtered[i];
+                  // O card mostra sempre todos os fixos, mesmo com filtro ativo.
+                  if (i == 0) return FixedTotalsCard(totals: FixedTotals.from(_all));
+                  final f = _filtered[i - 1];
                   final isInc = f.type=='income';
                   final color = isInc ? kGreen : kRed;
                   final days = _daysUntilDue(f);
@@ -459,7 +497,8 @@ class FixedScreenState extends State<FixedScreen> {
                         title: Text(f.description, style: const TextStyle(fontSize: 14)),
                         subtitle: Text(
                           '${f.categoryName ?? "—"}  •  ${fmtCurrency(f.amount)}/mes'
-                          '${f.dueDay != null ? "  •  dia ${f.dueDay}" : ""}',
+                          '${f.dueDay != null ? "  •  dia ${f.dueDay}" : ""}'
+                          '${f.creditCardId != null ? "\n💳 ${f.creditCardName ?? "Cartão"}" : ""}',
                           style: TextStyle(fontSize: 12, color: kMuted)),
                         trailing: PopupMenuButton<String>(
                           icon: Icon(Icons.more_vert, color: kMuted),

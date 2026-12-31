@@ -118,13 +118,14 @@ class Transaction {
 
   bool get isExpense => type == 'expense';
   bool get isCreditCard => creditCardId != null;
+  /// Símbolo + nome do cartão, para qualquer origem (manual, fixo ou parcela).
+  String? get cardLabel => isCreditCard ? '💳 ${creditCardName ?? 'Cartão'}' : null;
   String? get paymentLabel =>
       !isExpense ? null : isPaid == true ? 'Pago' : isPaid == false ? 'A pagar' : 'Sem status';
 
   String get badge {
     if (isFixed) return ' 📌';
     if (installmentId != null) return ' (${installmentNumber}x)';
-    if (isCreditCard) return ' 💳';
     return '';
   }
 }
@@ -169,12 +170,18 @@ class CreditCard {
   /// Exemplo: fechamento=5, vencimento=12
   ///   Compra 04/01 → vence 12/01
   ///   Compra 05/01 → vence 12/02
+  ///
+  /// Quando o vencimento não é posterior ao fechamento dentro do mês, a fatura
+  /// só vence no mês seguinte ao que fecha. Exemplo: fechamento=23, vencimento=1
+  ///   Compra 09/12 → fecha 23/12 → vence 01/01
+  ///   Compra 23/12 → fecha 23/01 → vence 01/02
   String suggestBillingDate(DateTime purchaseDate) {
     final lastOfSameMonth = DateTime(purchaseDate.year, purchaseDate.month + 1, 0).day;
     final effectiveClosing = closingDay.clamp(1, lastOfSameMonth);
 
     // Antes do fechamento → mesmo mês; no fechamento ou depois → mês seguinte
-    final monthOffset = purchaseDate.day < effectiveClosing ? 0 : 1;
+    final monthOffset = (purchaseDate.day < effectiveClosing ? 0 : 1) +
+        (billingDay <= closingDay ? 1 : 0);
 
     final rawMonth = purchaseDate.month + monthOffset;
     final billingYear  = purchaseDate.year + (rawMonth - 1) ~/ 12;
@@ -204,6 +211,8 @@ class FixedExpense {
   final String? categoryIcon;
   /// Dia do mês em que a conta vence (1–31). Null = sem alerta configurado.
   final int? dueDay;
+  final String? creditCardId;
+  final String? creditCardName; // joined de credit_cards
 
   const FixedExpense({
     required this.id,
@@ -217,6 +226,8 @@ class FixedExpense {
     this.categoryName,
     this.categoryIcon,
     this.dueDay,
+    this.creditCardId,
+    this.creditCardName,
   });
 
   factory FixedExpense.fromMap(Map<String, dynamic> m) => FixedExpense(
@@ -235,6 +246,10 @@ class FixedExpense {
             ? (m['categories'] as Map)['icon'] as String?
             : null,
         dueDay: m['due_day'] as int?,
+        creditCardId: m['credit_card_id'] as String?,
+        creditCardName: m['credit_cards'] != null
+            ? (m['credit_cards'] as Map)['name'] as String?
+            : null,
       );
 
   /// Dias até o vencimento no mês atual (negativo = já venceu).

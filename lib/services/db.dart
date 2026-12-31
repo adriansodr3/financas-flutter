@@ -221,7 +221,7 @@ class DB {
   static Future<List<FixedExpense>> getActiveFixed() async {
     final data = await _sb
         .from('fixed_expenses')
-        .select('*, categories(name, icon, color)')
+        .select('*, categories(name, icon, color), credit_cards(name)')
         .eq('user_id', uid)
         .eq('active', true)
         .order('description');
@@ -525,6 +525,7 @@ class DB {
     required int fromYear,
     required int fromMonth,
     int? dueDay,
+    String? creditCardId,
   }) async {
     await _sb.rpc('finops_change_fixed', params: {
       'p_id': fixedId,
@@ -534,6 +535,8 @@ class DB {
       'p_amount': amount,
       'p_category': categoryId,
       'p_due_day': dueDay,
+      'p_credit_card': creditCardId,
+      'p_set_card': true,
     });
   }
 

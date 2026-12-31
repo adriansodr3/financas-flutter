@@ -102,7 +102,7 @@ class _CategoryChartState extends State<_CategoryChart> {
                     return ListTile(
                       dense: true,
                       title: Text(t.description ?? '—', style: const TextStyle(fontSize: 13)),
-                      subtitle: Text(fmtDate(t.date), style: TextStyle(fontSize: 11, color: kMuted)),
+                      subtitle: Text('${fmtDate(t.date)}${t.cardLabel != null ? "  •  ${t.cardLabel}" : ""}', style: TextStyle(fontSize: 11, color: kMuted)),
                       trailing: Text(fmtCurrency(t.amount),
                         style: const TextStyle(fontSize: 13, color: kRed, fontWeight: FontWeight.w600)),
                     );

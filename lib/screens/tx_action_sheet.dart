@@ -60,6 +60,8 @@ class _TxActionSheetState extends State<TxActionSheet> {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${tx.description ?? "—"}${tx.badge}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             Text('${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}', style: TextStyle(fontSize: 12, color: kMuted)),
+            if (tx.cardLabel != null)
+              Text(tx.cardLabel!, style: TextStyle(fontSize: 12, color: kTextDim)),
           ])),
           Text(fmtCurrency(tx.amount), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color)),
         ]),

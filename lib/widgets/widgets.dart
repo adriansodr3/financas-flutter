@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../models/models.dart';
 import '../models/expense_payment_totals.dart';
+import '../models/fixed_totals.dart';
 
 // ── Summary Card ──────────────────────────────────────────
 
@@ -72,6 +73,51 @@ class ExpensePaymentSummary extends StatelessWidget {
   );
 }
 
+// ── Totais dos fixos ──────────────────────────────────────
+
+class FixedTotalsCard extends StatelessWidget {
+  final FixedTotals totals;
+  const FixedTotalsCard({super.key, required this.totals});
+
+  Widget _row(String label, double value, TextStyle style, {Color? valueColor}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(children: [
+      Expanded(child: Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      const SizedBox(width: 12),
+      Text(fmtCurrency(value), style: style.copyWith(color: valueColor)),
+    ]),
+  );
+
+  List<Widget> _group(String label, double total, List<FixedCategoryTotal> cats, Color color) => [
+    _row(label, total,
+        TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kText), valueColor: color),
+    for (final c in cats)
+      Padding(
+        padding: const EdgeInsets.only(left: 10),
+        child: _row(c.name, c.total, TextStyle(fontSize: 12, color: kTextDim)),
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(top: 3, bottom: 10),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('TOTAL DE FIXOS POR MÊS',
+            style: TextStyle(fontSize: 10, color: kMuted, letterSpacing: 0.6)),
+        const SizedBox(height: 6),
+        if (totals.expenseCategories.isNotEmpty)
+          ..._group('Despesas', totals.expenses, totals.expenseCategories, kRed),
+        if (totals.expenseCategories.isNotEmpty && totals.incomeCategories.isNotEmpty)
+          Divider(height: 16, color: kBorder),
+        if (totals.incomeCategories.isNotEmpty)
+          ..._group('Receitas', totals.income, totals.incomeCategories, kGreen),
+      ]),
+    ),
+  );
+}
+
 // ── Transaction Tile ──────────────────────────────────────
 
 class TxTile extends StatelessWidget {
@@ -116,6 +162,12 @@ class TxTile extends StatelessWidget {
                       '${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}',
                       style: TextStyle(fontSize: 11, color: kMuted),
                     ),
+                    if (tx.cardLabel != null) ...[
+                      const SizedBox(height: 2),
+                      Text(tx.cardLabel!,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: kTextDim)),
+                    ],
                     if (tx.paymentLabel != null) ...[
                       const SizedBox(height: 2),
                       Text(tx.paymentLabel!, style: TextStyle(
