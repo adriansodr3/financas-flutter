@@ -343,9 +343,24 @@ class DB {
         .select('*, categories(name, icon)')
         .eq('user_id', uid)
         .order('start_date', ascending: false);
-    return (data as List)
-        .where((m) => m['closed_at'] == null)
-        .map((m) => Installment.fromMap(m))
+    final open = (data as List).where((m) => m['closed_at'] == null).toList();
+    if (open.isEmpty) return [];
+
+    // O cartão fica nas parcelas. Não há chave estrangeira entre as tabelas,
+    // então a leitura é separada; a ordem garante todos os planos primeiro.
+    final linked = await _sb
+        .from('transactions')
+        .select('installment_id, credit_card_id, credit_cards(name)')
+        .eq('user_id', uid)
+        .not('installment_id', 'is', null)
+        .not('credit_card_id', 'is', null)
+        .order('installment_number') as List;
+    return open
+        .map((m) => Installment.fromMap({
+              ...m as Map<String, dynamic>,
+              'transactions':
+                  linked.where((t) => t['installment_id'] == m['id']).toList(),
+            }))
         .toList();
   }
 
@@ -567,6 +582,7 @@ class DB {
     required int newParcelas,
     required String startDate,
     String? categoryId,
+    String? creditCardId,
   }) async {
     await _sb.rpc('finops_modify_installment', params: {
       'p_id': instId,
@@ -576,6 +592,8 @@ class DB {
       'p_start': startDate,
       'p_category': categoryId,
       'p_from': _financeIsoDate(DateTime.now()),
+      'p_credit_card': creditCardId,
+      'p_set_card': true,
     });
   }
 

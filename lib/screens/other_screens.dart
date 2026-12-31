@@ -229,7 +229,17 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
       if (mounted) _notice('Não foi possível carregar as categorias. Tente novamente.');
       return;
     }
+    List<CreditCard> cards;
+    try {
+      // Arquivado só aparece se já for o cartão deste parcelamento.
+      cards = (await DB.getCreditCards(includeArchived: true))
+          .where((c) => !c.archived || c.id == inst.creditCardId).toList();
+    } catch (_) {
+      if (mounted) _notice('Não foi possível carregar os cartões. Tente novamente.');
+      return;
+    }
     if (!mounted) return;
+    String? selCardId = inst.creditCardId;
     final descCtrl = TextEditingController(text: inst.description);
     final amtCtrl  = TextEditingController(text: inst.installmentAmount.toStringAsFixed(2));
     final parcCtrl = TextEditingController(text: inst.totalParcelas.toString());
@@ -248,7 +258,8 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
             const Text('Editar Parcelamento',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text('Altera as parcelas pendentes sem reescrever as passadas ou adiantadas.',
+            Text('Altera as parcelas pendentes sem reescrever as passadas ou adiantadas. '
+                'O cartão vale para todas.',
                 style: TextStyle(fontSize: 12, color: kMuted)),
             const SizedBox(height: 16),
             TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descricao')),
@@ -264,6 +275,26 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Nº parcelas'))),
             ]),
+            if (cards.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                value: selCardId,
+                decoration: const InputDecoration(
+                  labelText: 'Cartão de crédito (opcional)',
+                  prefixIcon: Icon(Icons.credit_card_outlined, size: 18),
+                ),
+                dropdownColor: kSurface,
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Nenhum')),
+                  ...cards.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name))),
+                ],
+                onChanged: (id) => setSt(() {
+                  selCardId = id;
+                  dateStr = inst.startDateForCard(
+                      cards.where((c) => c.id == id).firstOrNull, DateTime.now());
+                }),
+              ),
+            ],
             const SizedBox(height: 12),
             GestureDetector(
               onTap: () async {
@@ -308,6 +339,7 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                   await DB.updateInstallmentFull(
                     instId: inst.id, description: desc, newAmount: amt, newParcelas: nPar,
                     startDate: dateStr, categoryId: selCat?.id ?? inst.categoryId,
+                    creditCardId: selCardId,
                   );
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (mounted) await _load();
@@ -488,6 +520,11 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                           const SizedBox(height: 4),
                           Text('${fmtCurrency(inst.totalAmount)} • ${inst.totalParcelas}x de ${fmtCurrency(inst.installmentAmount)}',
                               style: TextStyle(fontSize: 12, color: kMuted)),
+                          if (inst.creditCardId != null) ...[
+                            const SizedBox(height: 2),
+                            Text('💳 ${inst.creditCardName ?? "Cartão"}',
+                                style: TextStyle(fontSize: 12, color: kTextDim)),
+                          ],
                           const SizedBox(height: 8),
                           if (snap.hasError)
                             const Text('Não foi possível carregar as parcelas.', style: TextStyle(color: kRed))

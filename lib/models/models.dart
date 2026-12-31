@@ -374,6 +374,8 @@ class Installment {
   final int totalParcelas;
   final String startDate;
   final String? categoryName;
+  final String? creditCardId;   // vem das parcelas; a compra é de um só cartão
+  final String? creditCardName;
 
   const Installment({
     required this.id,
@@ -385,9 +387,32 @@ class Installment {
     required this.totalParcelas,
     required this.startDate,
     this.categoryName,
+    this.creditCardId,
+    this.creditCardName,
   });
 
-  factory Installment.fromMap(Map<String, dynamic> m) => Installment(
+  /// Início sugerido ao trocar o cartão: mesmo mês, no dia de vencimento dele.
+  /// Mantém a data atual se já houve parcela ou se o novo dia já passou.
+  String startDateForCard(CreditCard? card, DateTime today) {
+    final start = DateTime.tryParse(startDate);
+    if (card == null || card.id == creditCardId || start == null) return startDate;
+    final floor = DateTime(today.year, today.month, today.day);
+    final lastDay = DateTime(start.year, start.month + 1, 0).day;
+    final moved = DateTime(start.year, start.month, card.billingDay.clamp(1, lastDay).toInt());
+    if (start.isBefore(floor) || moved.isBefore(floor)) return startDate;
+    return '${moved.year}-${moved.month.toString().padLeft(2, '0')}-'
+        '${moved.day.toString().padLeft(2, '0')}';
+  }
+
+  factory Installment.fromMap(Map<String, dynamic> m) {
+    Map? withCard;
+    for (final t in (m['transactions'] as List? ?? const [])) {
+      if ((t as Map)['credit_card_id'] != null) {
+        withCard = t;
+        break;
+      }
+    }
+    return Installment(
         id: m['id'] as String,
         userId: m['user_id'] as String,
         categoryId: m['category_id'] as String?,
@@ -399,5 +424,8 @@ class Installment {
         categoryName: m['categories'] != null
             ? (m['categories'] as Map)['name'] as String?
             : null,
+        creditCardId: withCard?['credit_card_id'] as String?,
+        creditCardName: (withCard?['credit_cards'] as Map?)?['name'] as String?,
       );
+  }
 }

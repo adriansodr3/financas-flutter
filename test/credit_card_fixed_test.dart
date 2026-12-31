@@ -30,6 +30,30 @@ void main() {
     expect(c.suggestBillingDate(DateTime(2026, 12, 23)), '2027-02-01');
   });
 
+  test('parcelamento lê o cartão das parcelas e sugere o dia de vencimento', () {
+    Installment inst(String start, List txs) => Installment.fromMap({
+      'id': 'i', 'user_id': 'u', 'description': 'd', 'total_amount': 20,
+      'installment_amount': 10, 'total_parcelas': 2, 'start_date': start,
+      'transactions': txs,
+    });
+    final linked = inst('2027-01-08', [
+      {'credit_card_id': null, 'credit_cards': null},
+      {'credit_card_id': 'c', 'credit_cards': {'name': 'Inter'}},
+    ]);
+    expect(linked.creditCardId, 'c');
+    expect(linked.creditCardName, 'Inter');
+    final today = DateTime(2026, 12, 31, 15);
+    expect(linked.startDateForCard(card(5, 12), today), '2027-01-08');
+
+    final loose = inst('2027-01-08', []);
+    expect(loose.creditCardId, isNull);
+    expect(loose.startDateForCard(card(5, 12), today), '2027-01-12');
+    expect(loose.startDateForCard(null, today), '2027-01-08');
+    // Já começou, ou o novo dia já passou: não mexe na agenda.
+    expect(loose.startDateForCard(card(5, 12), DateTime(2027, 1, 9)), '2027-01-08');
+    expect(loose.startDateForCard(card(23, 1), DateTime(2027, 1, 5)), '2027-01-08');
+  });
+
   testWidgets('mostra o cartão em lançamento manual, fixo e parcela', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 580));
     addTearDown(() => tester.binding.setSurfaceSize(null));
