@@ -37,6 +37,14 @@
   <style>
     :root { --app-bg: #0F1117; --app-accent: #6366F1; --app-text: #E2E8F0; }
     html, body { background-color: var(--app-bg); }
+    /* O iOS 26+ ignora theme-color e copia para a barra de status a cor do
+       elemento fixo no topo: largura toda e mais de 10px de altura. O recorte
+       em texto declara a cor sem pintar nada por cima do app. */
+    #status-tint {
+      position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647;
+      pointer-events: none; background-color: var(--app-bg);
+      -webkit-background-clip: text; background-clip: text;
+    }
     #splash {
       position: fixed; inset: 0; z-index: 9999; background: var(--app-bg); color: var(--app-text);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -100,6 +108,26 @@
     }
   </style>
   <script>
+    // Barra de status: troca a cor da faixa do topo e faz o iOS ler de novo.
+    // Ele relê quando a faixa muda de tamanho e quando theme-color muda.
+    function tintStatusBar(color) {
+      var tint = document.getElementById("status-tint");
+      var meta = document.getElementById("flutterweb-theme");
+      if (tint) { tint.style.backgroundColor = color; tint.style.height = "13px"; }
+      if (meta) meta.content = color;
+      if (!tint) return; // antes do corpo da página: a faixa já nasce com a cor certa
+      requestAnimationFrame(function() {
+        if (meta) meta.content = color + "fe";
+        requestAnimationFrame(function() {
+          // Se o tema mudou de novo nesse meio tempo, vale a cor mais nova.
+          var latest = document.documentElement.style.getPropertyValue("--app-bg") || color;
+          tint.style.height = "";
+          tint.style.backgroundColor = latest;
+          if (meta) meta.content = latest;
+        });
+      });
+    }
+
     // Cores do tema na página atrás do app. O iOS usa o fundo no topo da tela.
     window.setAppColors = function(colors) {
       var root = document.documentElement, valid = /^#[0-9a-f]{6}$/i;
@@ -110,22 +138,7 @@
       });
       try { localStorage.setItem("app_colors", JSON.stringify(colors)); } catch (e) {}
       if (!changed) return;
-      // O iOS não relê a cor quando o valor só muda no lugar: é preciso um
-      // elemento novo e um novo cálculo de posição da área fixa.
-      var old = document.getElementById("flutterweb-theme");
-      var meta = document.createElement("meta");
-      meta.id = "flutterweb-theme"; meta.name = "theme-color"; meta.content = colors.bg;
-      if (old) old.remove();
-      document.head.appendChild(meta);
-      var body = document.body;
-      if (body && !window.appColorsNudge) {
-        var top = body.style.top;
-        body.style.top = "1px";
-        window.appColorsNudge = setTimeout(function() {
-          body.style.top = top;
-          window.appColorsNudge = null;
-        }, 60);
-      }
+      tintStatusBar(colors.bg);
     };
     try {
       setAppColors(JSON.parse(localStorage.getItem("app_colors")) || { bg: localStorage.getItem("app_bg") });
@@ -244,6 +257,7 @@
 </script>
 </head>
 <body>
+<div id="status-tint" aria-hidden="true"></div>
   <div id="splash" role="status" aria-label="Abrindo Finanças Pessoais">
     <div class="tile">
       <svg viewBox="0 0 24 24" aria-hidden="true">
