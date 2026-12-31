@@ -83,6 +83,7 @@ class DB {
     final endY = month == 12 ? year + 1 : year;
     final end = '${endY.toString().padLeft(4,'0')}-${endM.toString().padLeft(2,'0')}-01';
 
+    await _ensureFixedThrough(year, month);
     final transactions = <Transaction>[];
     const pageSize = 500;
     for (var offset = 0; ; offset += pageSize) {
@@ -105,34 +106,33 @@ class DB {
     await _sb.rpc('finops_set_expense_paid', params: {'p_id': id, 'p_paid': paid});
   }
 
+  /// Saldo acumulado antes do mês; o banco gera os fixos do caminho e soma.
   static Future<double> getBalanceBefore(int year, int month) async {
-    final cutoff = '${year.toString().padLeft(4,'0')}-${month.toString().padLeft(2,'0')}-01';
-    final data = await _sb
-        .from('transactions')
-        .select('type, amount')
-        .eq('user_id', uid)
-        .lt('date', cutoff);
-    double inc = 0, exp = 0;
-    for (final r in data as List) {
-      if (r['type'] == 'income') inc += (r['amount'] as num).toDouble();
-      else exp += (r['amount'] as num).toDouble();
-    }
-    return inc - exp;
+    final total = await _sb.rpc('finops_balance_before', params: {
+      'p_date': _financeIsoDate(DateTime(year, month, 1)),
+    });
+    return (total as num).toDouble();
   }
 
-  static Future<double> getPendingFromMonth(int year, int month) async {
-    final cutoff = '${year.toString().padLeft(4,'0')}-${month.toString().padLeft(2,'0')}-01';
-    final data = await _sb
-        .from('transactions')
-        .select('amount')
-        .eq('user_id', uid)
-        .eq('type', 'expense')
-        .eq('is_fixed', false)
-        .gte('date', cutoff);
-    final list = data as List;
-    double total = 0.0;
-    for (final r in list) { total += (r['amount'] as num).toDouble(); }
-    return total;
+  /// O banco mantém os fixos gerados 12 meses à frente. Só consultas além
+  /// disso precisam pedir que ele preencha até o mês final.
+  static Future<void> _ensureFixedThrough(int year, int month) async {
+    final now = DateTime.now();
+    if ((year - now.year) * 12 + month - now.month > 11) {
+      await materializeFixed(year, month);
+    }
+  }
+
+  /// Junta todas as páginas: a API devolve no máximo 1000 linhas por vez.
+  static Future<List<dynamic>> _allPages(
+      Future<dynamic> Function(int from, int to) fetch) async {
+    const pageSize = 500;
+    final rows = <dynamic>[];
+    while (true) {
+      final page = await fetch(rows.length, rows.length + pageSize - 1) as List;
+      rows.addAll(page);
+      if (page.length < pageSize) return rows;
+    }
   }
 
   /// Retorna o id do lançamento criado.
@@ -718,12 +718,15 @@ class DB {
     final endY = month == 12 ? year + 1 : year;
     final end = '${endY.toString().padLeft(4,'0')}-${endM.toString().padLeft(2,'0')}-01';
 
-    final data = await _sb
+    await _ensureFixedThrough(year, month);
+    final data = await _allPages((from, to) async => await _sb
         .from('transactions')
         .select('type, amount, date, is_fixed, installment_id')
         .eq('user_id', uid)
         .gte('date', start)
-        .lt('date', end);
+        .lt('date', end)
+        .order('id')
+        .range(from, to));
 
     // Inicializar mapa com todos os meses no intervalo
     final Map<String, Map<String, double>> byMonth = {};
@@ -772,12 +775,15 @@ class DB {
     final eM = endMonth == 12 ? 1 : endMonth + 1;
     final eY = endMonth == 12 ? endYear + 1 : endYear;
     final end = '${eY.toString().padLeft(4,'0')}-${eM.toString().padLeft(2,'0')}-01';
-    final data = await _sb
+    await _ensureFixedThrough(endYear, endMonth);
+    final data = await _allPages((from, to) async => await _sb
         .from('transactions')
         .select('type, amount, is_fixed, installment_id')
         .eq('user_id', uid)
         .gte('date', start)
-        .lt('date', end);
+        .lt('date', end)
+        .order('id')
+        .range(from, to));
     double income = 0, expense = 0, fixedExp = 0, instExp = 0, varExp = 0;
     for (final r in data as List) {
       final amount = (r['amount'] as num).toDouble();
@@ -802,12 +808,15 @@ class DB {
     final eM = endMonth == 12 ? 1 : endMonth + 1;
     final eY = endMonth == 12 ? endYear + 1 : endYear;
     final end = '${eY.toString().padLeft(4,'0')}-${eM.toString().padLeft(2,'0')}-01';
-    final data = await _sb
+    await _ensureFixedThrough(endYear, endMonth);
+    final data = await _allPages((from, to) async => await _sb
         .from('transactions')
         .select('type, amount, category_id, categories(name, icon)')
         .eq('user_id', uid)
         .gte('date', start)
-        .lt('date', end);
+        .lt('date', end)
+        .order('id')
+        .range(from, to));
     final Map<String, Map<String, dynamic>> groups = {};
     for (final r in data as List) {
       final catId = r['category_id'] as String?;
@@ -836,12 +845,15 @@ class DB {
     final eM = endMonth == 12 ? 1 : endMonth + 1;
     final eY = endMonth == 12 ? endYear + 1 : endYear;
     final end = '${eY.toString().padLeft(4,'0')}-${eM.toString().padLeft(2,'0')}-01';
-    final data = await _sb
+    await _ensureFixedThrough(endYear, endMonth);
+    final data = await _allPages((from, to) async => await _sb
         .from('transactions')
         .select('type, amount, date, is_fixed, installment_id')
         .eq('user_id', uid)
         .gte('date', start)
-        .lt('date', end);
+        .lt('date', end)
+        .order('id')
+        .range(from, to));
     final Map<String, Map<String, double>> byMonth = {};
     int m = startMonth, y = startYear;
     while (y < endYear || (y == endYear && m <= endMonth)) {
@@ -1037,6 +1049,7 @@ class DB {
     if (dateFrom != null && dateTo != null) {
       // Período personalizado: inclui dateTo (adiciona 1 dia)
       final to = DateTime.tryParse(dateTo);
+      if (to != null) await _ensureFixedThrough(to.year, to.month);
       final toExclusive = to != null
           ? '${to.add(const Duration(days: 1)).toIso8601String().substring(0, 10)}'
           : dateTo;
@@ -1046,11 +1059,14 @@ class DB {
       final endM  = month == 12 ? 1 : month + 1;
       final endY  = month == 12 ? year + 1 : year;
       final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+      await _ensureFixedThrough(year, month);
       q = q.gte('date', start).lt('date', end);
     }
 
-    final data = await q.order('date', ascending: false).order('created_at', ascending: false);
-    return (data as List).map((m) => Transaction.fromMap(m)).toList();
+    final data = await _allPages((from, to) async => await q
+        .order('date', ascending: false).order('created_at', ascending: false)
+        .order('id').range(from, to));
+    return data.map((m) => Transaction.fromMap(m)).toList();
   }
 
   /// Totais agregados de todos os cartões do usuário em um mês.
@@ -1070,6 +1086,8 @@ class DB {
     // Aplica filtro de período
     if (dateFrom != null && dateTo != null) {
       // Range customizado
+      final to = DateTime.tryParse(dateTo);
+      if (to != null) await _ensureFixedThrough(to.year, to.month);
       q = q.gte('date', dateFrom).lte('date', dateTo);
     } else if (year != null && month != null) {
       // Mês específico
@@ -1077,11 +1095,12 @@ class DB {
       final endM  = month == 12 ? 1 : month + 1;
       final endY  = month == 12 ? year + 1 : year;
       final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
+      await _ensureFixedThrough(year, month);
       q = q.gte('date', start).lt('date', end);
     }
     // Se nenhum filtro → busca tudo (sem .gte/.lt)
 
-    final data = await q as List;
+    final data = await _allPages((from, to) async => await q.order('id').range(from, to));
 
     double paid = 0, open = 0, upcoming = 0;
     for (final row in data) {
@@ -1108,20 +1127,22 @@ class DB {
         ? to.add(const Duration(days: 1)).toIso8601String().substring(0, 10)
         : dateTo;
 
-    final data = await _sb
+    if (to != null) await _ensureFixedThrough(to.year, to.month);
+    final data = await _allPages((from, to) async => await _sb
         .from('transactions')
         .select('*, categories(name, icon, color), credit_cards(name)')
         .eq('user_id', uid)
         .gte('date', dateFrom)
         .lt('date', toExclusive)
         .order('date', ascending: true)
-        .order('created_at', ascending: true) as List;
+        .order('created_at', ascending: true)
+        .order('id')
+        .range(from, to));
     return data.map((m) => Transaction.fromMap(m)).toList();
   }
 
   /// Fluxo mensal projetado para os próximos [months] meses a partir de [from].
-  /// Retorna lista [{year, month, income, expenses}] com transações já lançadas
-  /// + fixos que ainda não foram materializados.
+  /// Retorna lista [{year, month, income, expenses}], com os fixos incluídos.
   static Future<List<Map<String, dynamic>>> getMonthlyFlow(
       DateTime from, {int months = 6}) async {
     final result = <Map<String, dynamic>>[];
