@@ -72,7 +72,31 @@
     }).then(function(sub) { onDone(sub ? sub.endpoint : null); })
       .catch(function() { onDone(null); });
   };
+  window.autoSubscribeToPush = function(vapidPublicKey, onSuccess, onError) {
+    if (!("Notification" in window) || !("PushManager" in window) || !navigator.serviceWorker) {
+      return onError("nao suportado");
+    }
+    if (Notification.permission === "denied") return onError("permissao negada");
+    if (Notification.permission === "granted") {
+      return window.subscribeToPush(vapidPublicKey, onSuccess, onError);
+    }
+    // O iOS so abre o pedido em resposta a um toque valido (rolagem nao conta).
+    var events = ["touchend", "click"];
+    if (window.cancelPushPrompt) window.cancelPushPrompt();
+    function stop() {
+      events.forEach(function(e) { window.removeEventListener(e, ask, true); });
+      window.cancelPushPrompt = null;
+    }
+    function ask() {
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      stop();
+      window.subscribeToPush(vapidPublicKey, onSuccess, onError);
+    }
+    window.cancelPushPrompt = stop;
+    events.forEach(function(e) { window.addEventListener(e, ask, true); });
+  };
   window.unsubscribeFromPush = function(onDone) {
+    if (window.cancelPushPrompt) window.cancelPushPrompt();
     if (!navigator.serviceWorker) return onDone(null);
     navigator.serviceWorker.ready.then(function(reg) {
       reg.pushManager.getSubscription().then(function(sub) {

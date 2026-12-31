@@ -26,11 +26,11 @@ const RESOURCES = {"version.json": "632b95e539fdac973c1693b433be4fa7",
 "assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
 "assets/AssetManifest.json": "99914b932bd37a50b983c5e7c90ae93b",
 "assets/AssetManifest.bin": "0b0a3415aad49b6e9bf965ff578614f9",
-"assets/fonts/MaterialIcons-Regular.otf": "5eb0c02712d79527dc562233f8f75c06",
+"assets/fonts/MaterialIcons-Regular.otf": "56e3ca51f768287a328a84298e33a090",
 "assets/FontManifest.json": "7b2a36307916a9721811788013e65289",
-"flutter_bootstrap.js": "ae35e07d8ee32256859adf7957282ec1",
+"flutter_bootstrap.js": "0f4511c0fc8fae38e11d75724a36e194",
 "manifest.json": "f6c110e5b6c5018f8a58ab0f0f1d142c",
-"main.dart.js": "82586bdf58a038948677a795362a1d3e",
+"main.dart.js": "7d8c33cb11fa92e5a266531f9c101daf",
 "flutter.js": "383e55f7f3cce5be08fcf1f3881f585c"};
 // The application shell files that are downloaded before a service worker can
 // start.
