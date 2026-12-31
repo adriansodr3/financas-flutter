@@ -232,17 +232,16 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           'ou se ela lembrar a senha atual. Você não passa a ver nenhuma mensagem.',
       confirmLabel: 'Enviar', confirmColor: kOrange);
     if (ok != true) return;
-    String message;
+    var message = 'Não foi possível pedir a troca. Tente novamente.';
     try {
-      await _call({'action': 'reset-chat-password', 'userId': u['id']});
-      message = 'Email enviado para $email.';
-    } on FunctionException catch (e) {
-      final details = e.details;
-      message = details is Map && details['error'] is String
-          ? '${details['error']}.' : 'Não foi possível pedir a troca. Tente novamente.';
-    } catch (_) {
-      message = 'Não foi possível pedir a troca. Tente novamente.';
-    }
+      final res = await _sb.functions.invoke('admin-users', body: {'action': 'reset-chat-password', 'userId': u['id']});
+      final data = res.data;
+      if (res.status == 200) {
+        message = 'Email enviado para $email.';
+      } else if (data is Map && data['error'] is String) {
+        message = '${data['error']}.';
+      }
+    } catch (_) {}
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
