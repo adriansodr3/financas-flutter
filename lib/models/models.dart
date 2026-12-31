@@ -161,22 +161,22 @@ class CreditCard {
       );
 
   /// Retorna a data de vencimento sugerida a partir de uma data de compra.
-  /// Regra: se a compra foi APÓS o fechamento (closing_day) do mês corrente,
-  /// o vencimento cai no mês seguinte. Caso contrário, no mês corrente.
-  /// Meses com menos dias que billing_day usam o último dia do mês.
-  /// Calcula a data de vencimento da 1ª parcela com base na data da compra.
   ///
-  /// Lógica de cartão brasileiro:
-  ///   - Compra até o fechamento  → fatura deste mês  → vence no mês seguinte
-  ///   - Compra após o fechamento → fatura do próximo → vence em 2 meses
+  /// Regra:
+  ///   - Compra ANTES do fechamento (day < closingDay) → vence no MESMO mês
+  ///   - Compra NO ou APÓS o fechamento (day >= closingDay) → vence no mês SEGUINTE
+  ///
+  /// Exemplo: fechamento=5, vencimento=12
+  ///   Compra 04/01 → vence 12/01
+  ///   Compra 05/01 → vence 12/02
   String suggestBillingDate(DateTime purchaseDate) {
     final lastOfSameMonth = DateTime(purchaseDate.year, purchaseDate.month + 1, 0).day;
     final effectiveClosing = closingDay.clamp(1, lastOfSameMonth);
 
-    // 1 mês à frente se ainda dentro do fechamento, 2 se já passou
-    final monthsAhead = purchaseDate.day <= effectiveClosing ? 1 : 2;
+    // Antes do fechamento → mesmo mês; no fechamento ou depois → mês seguinte
+    final monthOffset = purchaseDate.day < effectiveClosing ? 0 : 1;
 
-    final rawMonth = purchaseDate.month + monthsAhead;
+    final rawMonth = purchaseDate.month + monthOffset;
     final billingYear  = purchaseDate.year + (rawMonth - 1) ~/ 12;
     final billingMonth = ((rawMonth - 1) % 12) + 1;
 

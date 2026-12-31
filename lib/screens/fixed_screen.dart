@@ -324,7 +324,13 @@ class FixedScreenState extends State<FixedScreen> {
                 const DropdownMenuItem(value: null, child: Text('Nenhum')),
                 ...availableCards.map((c) => DropdownMenuItem(value: c, child: Text(c.name))),
               ],
-              onChanged: (c) => setSt(() => selCard = c),
+              onChanged: (c) => setSt(() {
+                selCard = c;
+                // Preenche automaticamente o dia de vencimento do cartão
+                if (c != null) {
+                  dueDayCtrl.text = c.billingDay.toString();
+                }
+              }),
             ),
           ],
           const SizedBox(height: 20),
