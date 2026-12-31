@@ -1035,37 +1035,42 @@ class DB {
         .update({'archived': archived}).eq('id', id).eq('user_id', uid);
   }
 
+  /// Início e fim (exclusivo) do filtro de cartões; nulos = todo o histórico.
+  static Future<(String?, String?)> _cardPeriod(
+      int? year, int? month, String? dateFrom, String? dateTo) async {
+    if (dateFrom != null && dateTo != null) {
+      final to = DateTime.tryParse(dateTo);
+      if (to == null) return (dateFrom, dateTo);
+      await _ensureFixedThrough(to.year, to.month);
+      return (dateFrom, _financeIsoDate(DateTime(to.year, to.month, to.day + 1)));
+    }
+    if (year != null && month != null) {
+      await _ensureFixedThrough(year, month);
+      return (_financeIsoDate(DateTime(year, month, 1)),
+          _financeIsoDate(DateTime(year, month + 1, 1)));
+    }
+    return (null, null);
+  }
+
   /// Lançamentos vinculados a um cartão.
   /// [year]/[month]: filtra pelo mês de vencimento (date). Null = todos.
   static Future<List<Transaction>> getCardTransactions(
       String cardId, {int? year, int? month,
       String? dateFrom, String? dateTo}) async {
-    var q = _sb
-        .from('transactions')
-        .select('*, categories(name, icon, color), credit_cards(name)')
-        .eq('user_id', uid)
-        .eq('credit_card_id', cardId);
-
-    if (dateFrom != null && dateTo != null) {
-      // Período personalizado: inclui dateTo (adiciona 1 dia)
-      final to = DateTime.tryParse(dateTo);
-      if (to != null) await _ensureFixedThrough(to.year, to.month);
-      final toExclusive = to != null
-          ? '${to.add(const Duration(days: 1)).toIso8601String().substring(0, 10)}'
-          : dateTo;
-      q = q.gte('date', dateFrom).lt('date', toExclusive);
-    } else if (year != null && month != null) {
-      final start = '$year-${month.toString().padLeft(2, '0')}-01';
-      final endM  = month == 12 ? 1 : month + 1;
-      final endY  = month == 12 ? year + 1 : year;
-      final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
-      await _ensureFixedThrough(year, month);
-      q = q.gte('date', start).lt('date', end);
-    }
-
-    final data = await _allPages((from, to) async => await q
-        .order('date', ascending: false).order('created_at', ascending: false)
-        .order('id').range(from, to));
+    final (from, before) = await _cardPeriod(year, month, dateFrom, dateTo);
+    final data = await _allPages((first, last) async {
+      // Consulta nova a cada página: o construtor acumula os parâmetros.
+      var q = _sb
+          .from('transactions')
+          .select('*, categories(name, icon, color), credit_cards(name)')
+          .eq('user_id', uid)
+          .eq('credit_card_id', cardId);
+      if (from != null) q = q.gte('date', from);
+      if (before != null) q = q.lt('date', before);
+      return await q
+          .order('date', ascending: false).order('created_at', ascending: false)
+          .order('id').range(first, last);
+    });
     return data.map((m) => Transaction.fromMap(m)).toList();
   }
 
@@ -1075,32 +1080,18 @@ class DB {
       getCardsTotals({int? year, int? month, String? dateFrom, String? dateTo}) async {
     final today = DateTime.now();
 
-    // Monta query base
-    var q = _sb
-        .from('transactions')
-        .select('amount, is_paid, date')
-        .eq('user_id', uid)
-        .eq('type', 'expense')
-        .not('credit_card_id', 'is', null);
-
-    // Aplica filtro de período
-    if (dateFrom != null && dateTo != null) {
-      // Range customizado
-      final to = DateTime.tryParse(dateTo);
-      if (to != null) await _ensureFixedThrough(to.year, to.month);
-      q = q.gte('date', dateFrom).lte('date', dateTo);
-    } else if (year != null && month != null) {
-      // Mês específico
-      final start = '$year-${month.toString().padLeft(2, '0')}-01';
-      final endM  = month == 12 ? 1 : month + 1;
-      final endY  = month == 12 ? year + 1 : year;
-      final end   = '$endY-${endM.toString().padLeft(2, '0')}-01';
-      await _ensureFixedThrough(year, month);
-      q = q.gte('date', start).lt('date', end);
-    }
-    // Se nenhum filtro → busca tudo (sem .gte/.lt)
-
-    final data = await _allPages((from, to) async => await q.order('id').range(from, to));
+    final (from, before) = await _cardPeriod(year, month, dateFrom, dateTo);
+    final data = await _allPages((first, last) async {
+      var q = _sb
+          .from('transactions')
+          .select('amount, is_paid, date')
+          .eq('user_id', uid)
+          .eq('type', 'expense')
+          .not('credit_card_id', 'is', null);
+      if (from != null) q = q.gte('date', from);
+      if (before != null) q = q.lt('date', before);
+      return await q.order('id').range(first, last);
+    });
 
     double paid = 0, open = 0, upcoming = 0;
     for (final row in data) {
