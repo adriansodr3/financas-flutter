@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../models/models.dart';
+import '../models/tx_filter.dart';
 import '../models/expense_payment_totals.dart';
 import '../services/db.dart';
 import '../theme.dart';
+import '../widgets/tx_search.dart';
 import '../widgets/widgets.dart';
 import 'tx_form_sheet.dart';
 import 'tx_action_sheet.dart';
@@ -276,6 +278,7 @@ class DashboardScreenState extends State<DashboardScreen> {
   bool _fixedSynchronized = true;
   int _loadEpoch = 0;
   List<Transaction> _txs = [];
+  TxFilter _filter = const TxFilter();
   double _income = 0, _expense = 0, _fixed = 0, _futureExpenses = 0;
   List<Map<String, dynamic>> _catSummary = [];
 
@@ -366,6 +369,7 @@ class DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final found = _filter.apply(_txs);
     return Scaffold(
             body: Column(
           children: [
@@ -462,9 +466,15 @@ class DashboardScreenState extends State<DashboardScreen> {
                                 message: 'Nenhum lancamento neste mes.\nToque em Entrada ou Despesa para adicionar.',
                               ),
                             )
-                          else
-                            ...List.generate(_txs.length, (i) =>
-                                TxTile(tx: _txs[i], onTap: () => _onTxTap(_txs[i]))),
+                          else ...[
+                            TxSearchBar(
+                              filter: _filter, all: _txs, found: found,
+                              onChanged: (f) => setState(() => _filter = f)),
+                            if (found.isEmpty)
+                              TxSearchEmpty(onClear: () => setState(() => _filter = const TxFilter())),
+                            for (final tx in found)
+                              TxTile(key: ValueKey(tx.id), tx: tx, onTap: () => _onTxTap(tx)),
+                          ],
                           const SizedBox(height: 32),
                         ],
                       ),

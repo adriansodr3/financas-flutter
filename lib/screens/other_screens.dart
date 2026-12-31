@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../models/models.dart';
+import '../models/tx_filter.dart';
 import '../models/expense_payment_totals.dart';
 import '../services/db.dart';
 import '../theme.dart';
 import '../utils/amount_input.dart';
+import '../widgets/tx_search.dart';
 import '../widgets/widgets.dart';
 import '../widgets/category_picker.dart';
 import 'tx_form_sheet.dart';
@@ -21,6 +23,7 @@ class TransactionsScreenState extends State<TransactionsScreen> {
   void load() { _load(); }
   int _year = DateTime.now().year, _month = DateTime.now().month;
   List<Transaction> _txs = [];
+  TxFilter _filter = const TxFilter();
   bool _loading = true;
   String? _loadWarning;
   int _loadRevision = 0;
@@ -70,7 +73,9 @@ class TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final found = _filter.apply(_txs);
+    return Scaffold(
         body: Column(children: [
       MonthNav(year: _year, month: _month, onPrev: _prev, onNext: _next, onToday: _today),
       if (_loadWarning != null) ListTile(
@@ -82,6 +87,13 @@ class TransactionsScreenState extends State<TransactionsScreen> {
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
           child: ExpensePaymentSummary(totals: ExpensePaymentTotals.fromTransactions(_txs)),
         ),
+      if (!_loading && _txs.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: TxSearchBar(
+            filter: _filter, all: _txs, found: found,
+            onChanged: (f) => setState(() => _filter = f)),
+        ),
       Expanded(
         child: _loading
           ? Center(child: CircularProgressIndicator(color: kPurple))
@@ -90,9 +102,11 @@ class TransactionsScreenState extends State<TransactionsScreen> {
             : RefreshIndicator(
                 onRefresh: _load, color: kPurple,
                 child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
-                  itemCount: _txs.length,
-                  itemBuilder: (_, i) => TxTile(tx: _txs[i], onTap: () => _onTap(_txs[i])),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 140),
+                  itemCount: found.isEmpty ? 1 : found.length,
+                  itemBuilder: (_, i) => found.isEmpty
+                      ? TxSearchEmpty(onClear: () => setState(() => _filter = const TxFilter()))
+                      : TxTile(tx: found[i], onTap: () => _onTap(found[i])),
                 ),
               ),
       ),
@@ -116,6 +130,7 @@ class TransactionsScreenState extends State<TransactionsScreen> {
       ],
     ),
   );
+  }
 }
 
 
