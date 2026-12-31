@@ -1,3 +1,5 @@
+  <!-- Sem isto o celular desenha a abertura em miniatura até o Flutter carregar. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta id="flutterweb-theme" name="theme-color" content="#0F1117">
   <style>
     :root { --app-bg: #0F1117; --app-accent: #6366F1; --app-text: #E2E8F0; }
@@ -10,7 +12,7 @@
     }
     #splash .tile {
       position: relative; width: 96px; height: 96px;
-      animation: splash-pop .65s cubic-bezier(.34, 1.56, .64, 1) both;
+      animation: splash-fade .3s ease-out both;
       transition: transform .38s cubic-bezier(.4, 0, 1, 1);
     }
     #splash .tile::before, #splash .tile::after {
@@ -52,6 +54,7 @@
     #splash.late .slow { opacity: .7; }
     #splash.out { opacity: 0; pointer-events: none; }
     #splash.out .tile { transform: scale(1.18); }
+    @keyframes splash-fade { from { opacity: 0; } }
     @keyframes splash-pop { from { opacity: 0; transform: scale(.55); } }
     @keyframes splash-draw { to { stroke-dashoffset: 0; } }
     @keyframes splash-rise { from { opacity: 0; transform: translateY(10px); } }
