@@ -31,6 +31,19 @@
 
   <title>financaspessoais</title>
   <link rel="manifest" href="manifest.json">
+
+  <meta id="flutterweb-theme" name="theme-color" content="#0F1117">
+  <style>html, body { background-color: var(--app-bg, #0F1117); }</style>
+  <script>
+    window.setAppBackground = function(color) {
+      if (!/^#[0-9a-f]{6}$/i.test(color || "")) return;
+      document.documentElement.style.setProperty("--app-bg", color);
+      var meta = document.getElementById("flutterweb-theme");
+      if (meta) meta.content = color;
+      try { localStorage.setItem("app_bg", color); } catch (e) {}
+    };
+    try { setAppBackground(localStorage.getItem("app_bg")); } catch (e) {}
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
