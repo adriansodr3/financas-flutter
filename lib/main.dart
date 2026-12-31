@@ -22,8 +22,8 @@ import 'screens/investments_screen.dart';
 import 'screens/receivables_screen.dart';
 import 'screens/credit_cards_screen.dart';
 
-const _supabaseUrl = 'https://cogmxnspkpqycygqlvwu.supabase.co';
-const _supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNvZ214bnNwa3BxeWN5Z3Fsdnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5NzkzMjQsImV4cCI6MjA5MjU1NTMyNH0.fNSglyjQMvoCrPJCQZHIIuBguwsJwPE3DL3wO676aD8';
+const supabaseUrl = 'https://cogmxnspkpqycygqlvwu.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNvZ214bnNwa3BxeWN5Z3Fsdnd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5NzkzMjQsImV4cCI6MjA5MjU1NTMyNH0.fNSglyjQMvoCrPJCQZHIIuBguwsJwPE3DL3wO676aD8';
 
 const _kThemePrefKey = 'app_theme_id';
 
@@ -67,7 +67,7 @@ Future<void> main() async {
     // Se a URL não contém dados válidos, o login normal continua disponível.
   }
 
-  await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseKey);
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
 
   // Carregar tema salvo e aplicar cores globais imediatamente
   final prefs = await SharedPreferences.getInstance();

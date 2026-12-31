@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:cryptography/cryptography.dart' show SecretKey;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../main.dart' show supabaseUrl, supabaseKey;
 import '../models/social.dart';
 import 'biometric.dart';
 import 'chat_crypto.dart';
@@ -172,10 +174,8 @@ class ChatSession extends ChangeNotifier {
       _sync();
       final uid = _uid!;
       if (!biometricAvailable) biometricAvailable = await Biometric.available();
-      final sb = Supabase.instance.client;
-      final asked = sb.auth.getUser().then<Object?>((r) => r.user?.appMetadata['chat_reset_at'], onError: (_) => null);
-      final row = await sb.rpc('social_my_key');
-      final resetAt = DateTime.tryParse('${await asked}');
+      final row = await Supabase.instance.client.rpc('social_my_key');
+      final resetAt = await _resetAskedAt();
       if (_uid != uid) return;
       if (row == null) {
         _key = null;
@@ -204,6 +204,20 @@ class ChatSession extends ChangeNotifier {
       _set(ChatAccess.password);
     } catch (_) {
       if (access == ChatAccess.loading || access == ChatAccess.failed) _set(ChatAccess.failed);
+    }
+  }
+
+  /// Quando o administrador pediu a troca da senha. Fica no cadastro de acesso,
+  /// que a pessoa não altera; os dados da sessão local podem estar velhos.
+  Future<DateTime?> _resetAskedAt() async {
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      final response = await http.get(Uri.parse('$supabaseUrl/auth/v1/user'),
+          headers: {'apikey': supabaseKey, 'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 8));
+      final metadata = (jsonDecode(response.body) as Map)['app_metadata'];
+      return metadata is Map ? DateTime.tryParse('${metadata['chat_reset_at']}') : null;
+    } catch (_) {
+      return null; // sem rede: volta a conferir na próxima abertura da aba
     }
   }
 
