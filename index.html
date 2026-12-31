@@ -31,21 +31,135 @@
 
   <title>financaspessoais</title>
   <link rel="manifest" href="manifest.json">
-
   <meta id="flutterweb-theme" name="theme-color" content="#0F1117">
-  <style>html, body { background-color: var(--app-bg, #0F1117); }</style>
+  <style>
+    :root { --app-bg: #0F1117; --app-accent: #6366F1; --app-text: #E2E8F0; }
+    html, body { background-color: var(--app-bg); }
+    #splash {
+      position: fixed; inset: 0; z-index: 9999; background: var(--app-bg); color: var(--app-text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      transition: opacity .38s ease; -webkit-user-select: none; user-select: none;
+    }
+    #splash .tile {
+      position: relative; width: 96px; height: 96px;
+      animation: splash-pop .65s cubic-bezier(.34, 1.56, .64, 1) both;
+      transition: transform .38s cubic-bezier(.4, 0, 1, 1);
+    }
+    #splash .tile::before, #splash .tile::after {
+      content: ""; position: absolute; inset: 0; border-radius: 26px; box-sizing: border-box;
+    }
+    #splash .tile::before { background: var(--app-accent); opacity: .16; }
+    #splash .tile::after {
+      border: 1.5px solid var(--app-accent); opacity: .5;
+      animation: splash-ring 1.9s .7s cubic-bezier(.2, .6, .3, 1) infinite;
+    }
+    #splash svg { position: absolute; inset: 24px; width: 48px; height: 48px; }
+    #splash svg * {
+      fill: none; stroke: var(--app-accent); stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1;
+      animation: splash-draw .75s .22s cubic-bezier(.6, 0, .2, 1) forwards;
+    }
+    #splash svg .flap { animation-delay: .5s; animation-duration: .5s; }
+    #splash svg .coin {
+      fill: var(--app-accent); stroke: none; transform-box: fill-box; transform-origin: center;
+      animation: splash-pop .4s .9s cubic-bezier(.34, 1.56, .64, 1) both;
+    }
+    #splash .name {
+      margin-top: 26px; font-size: 21px; font-weight: 700; letter-spacing: -.2px;
+      animation: splash-rise .5s .45s ease-out both;
+    }
+    #splash .bar {
+      position: relative; overflow: hidden; width: 116px; height: 3px; margin-top: 22px;
+      border-radius: 3px; animation: splash-rise .5s .8s ease-out both;
+    }
+    #splash .bar::before, #splash .bar::after {
+      content: ""; position: absolute; inset: 0; border-radius: 3px; background: var(--app-accent);
+    }
+    #splash .bar::before { opacity: .18; }
+    #splash .bar::after { width: 45%; animation: splash-slide 1.15s .8s ease-in-out infinite; }
+    #splash .slow {
+      height: 18px; margin-top: 16px; font-size: 13px; opacity: 0; transition: opacity .3s;
+    }
+    #splash.late .slow { opacity: .7; }
+    #splash.out { opacity: 0; pointer-events: none; }
+    #splash.out .tile { transform: scale(1.18); }
+    @keyframes splash-pop { from { opacity: 0; transform: scale(.55); } }
+    @keyframes splash-draw { to { stroke-dashoffset: 0; } }
+    @keyframes splash-rise { from { opacity: 0; transform: translateY(10px); } }
+    @keyframes splash-ring { 0% { transform: scale(1); opacity: .5; } 75%, 100% { transform: scale(1.5); opacity: 0; } }
+    @keyframes splash-slide { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+    @media (prefers-reduced-motion: reduce) {
+      #splash *, #splash *::before, #splash *::after { animation: none !important; transition: none !important; }
+      #splash svg * { stroke-dashoffset: 0; }
+      #splash .bar::after { width: 100%; opacity: .5; }
+    }
+  </style>
   <script>
-    window.setAppBackground = function(color) {
-      if (!/^#[0-9a-f]{6}$/i.test(color || "")) return;
-      document.documentElement.style.setProperty("--app-bg", color);
-      var meta = document.getElementById("flutterweb-theme");
-      if (meta) meta.content = color;
-      try { localStorage.setItem("app_bg", color); } catch (e) {}
+    // Cores do tema na página atrás do app. O iOS usa o fundo no topo da tela.
+    window.setAppColors = function(colors) {
+      var root = document.documentElement, valid = /^#[0-9a-f]{6}$/i;
+      if (!colors || !valid.test(colors.bg || "")) return;
+      var changed = root.style.getPropertyValue("--app-bg") !== colors.bg;
+      ["bg", "accent", "text"].forEach(function(name) {
+        if (valid.test(colors[name] || "")) root.style.setProperty("--app-" + name, colors[name]);
+      });
+      try { localStorage.setItem("app_colors", JSON.stringify(colors)); } catch (e) {}
+      if (!changed) return;
+      // O iOS não relê a cor quando o valor só muda no lugar: é preciso um
+      // elemento novo e um novo cálculo de posição da área fixa.
+      var old = document.getElementById("flutterweb-theme");
+      var meta = document.createElement("meta");
+      meta.id = "flutterweb-theme"; meta.name = "theme-color"; meta.content = colors.bg;
+      if (old) old.remove();
+      document.head.appendChild(meta);
+      var body = document.body;
+      if (body && !window.appColorsNudge) {
+        var top = body.style.top;
+        body.style.top = "1px";
+        window.appColorsNudge = setTimeout(function() {
+          body.style.top = top;
+          window.appColorsNudge = null;
+        }, 60);
+      }
     };
-    try { setAppBackground(localStorage.getItem("app_bg")); } catch (e) {}
+    try {
+      setAppColors(JSON.parse(localStorage.getItem("app_colors")) || { bg: localStorage.getItem("app_bg") });
+    } catch (e) {}
+
+    // Abertura: sai quando o app avisa que está pronto (mínimo de 1,1 s).
+    window.hideSplash = function() {
+      var splash = document.getElementById("splash");
+      if (!splash || splash.dataset.leaving) return;
+      splash.dataset.leaving = "1";
+      setTimeout(function() {
+        splash.classList.add("out");
+        setTimeout(function() { splash.remove(); }, 420);
+      }, Math.max(0, 1100 - performance.now()));
+    };
+    // Garantia: nunca prender a pessoa na abertura com o app já desenhado.
+    window.addEventListener("flutter-first-frame", function() { setTimeout(hideSplash, 8000); });
+    setTimeout(function() {
+      var splash = document.getElementById("splash");
+      if (splash) splash.classList.add("late");
+    }, 12000);
   </script>
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Abrindo Finanças Pessoais">
+    <div class="tile">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path pathLength="1" d="M20 7.5V6a2.5 2.5 0 0 0-2.5-2.5h-12A2.5 2.5 0 0 0 3 6v12a2.5 2.5 0 0 0 2.5 2.5h12A2.5 2.5 0 0 0 20 18v-1.5"/>
+        <rect class="flap" pathLength="1" x="12" y="7.5" width="9.5" height="9" rx="2.2"/>
+        <circle class="coin" cx="16" cy="12" r="1.5"/>
+      </svg>
+    </div>
+    <div class="name">Finanças Pessoais</div>
+    <div class="bar"></div>
+    <div class="slow">Está demorando. Confira sua conexão.</div>
+  </div>
+
   <script src="flutter_bootstrap.js" async></script>
 
   <script>
