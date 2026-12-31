@@ -43,7 +43,8 @@ PickedReceipt checkReceipt(String name, Uint8List bytes, {bool reencoded = false
   var extension = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
   // O seletor de imagens regrava a foto (HEIC vira JPG) e mantém o nome antigo.
   if (reencoded && actual != null && actual != 'pdf') {
-    name = '${dot > 0 ? name.substring(0, dot) : 'foto'}.$actual';
+    final stem = (dot > 0 ? name.substring(0, dot) : '').replaceFirst(RegExp('^scaled_'), '');
+    name = '${stem.isEmpty ? 'foto' : stem}.$actual';
     extension = actual;
   }
   if (!const ['jpg', 'jpeg', 'png', 'pdf'].contains(extension)) {

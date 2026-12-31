@@ -32,6 +32,7 @@ void main() {
 
   test('corrige o nome de foto regravada, mas não disfarça PDF', () {
     expect(checkReceipt('IMG_1.HEIC', png, reencoded: true).name, 'IMG_1.png');
+    expect(checkReceipt('scaled_a.b.jpg', jpg, reencoded: true).name, 'a.b.jpg');
     expect(() => checkReceipt('IMG_1.HEIC', pdf, reencoded: true), refused('Formato'));
   });
 

@@ -33,6 +33,7 @@ class ReceiptPickButtons extends StatelessWidget {
         onPressed: enabled ? () => _pick(picker) : null,
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: kBorder), foregroundColor: kText,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 20),
