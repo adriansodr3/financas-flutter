@@ -59,9 +59,9 @@ PickedReceipt checkReceipt(String name, Uint8List bytes, {bool reencoded = false
   return PickedReceipt(name, bytes);
 }
 
-Future<PickedReceipt?> pickReceiptImage(ImageSource source) async {
+Future<PickedReceipt?> pickReceiptImage(ImageSource source, {double maxSide = 2000}) async {
   final file = await ImagePicker().pickImage(
-      source: source, maxWidth: 2000, maxHeight: 2000, imageQuality: 85);
+      source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 85);
   if (file == null) return null;
   return checkReceipt(file.name, await file.readAsBytes(), reencoded: true);
 }

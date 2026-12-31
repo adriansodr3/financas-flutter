@@ -82,6 +82,21 @@ test('recusa PDF com conteúdo ativo, disfarçado ou comprimido', () => {
   refuses(bin(pdf(''), 'PK'.repeat(2000)), 'a.pdf', /incompleto/)
 })
 
+test('aceita as listas vazias que o FPDF escreve em todo PDF', () => {
+  check(pdf('31 0 obj\n<<\n/Type /Catalog\n/Pages 1 0 R\n/Names <<\n/EmbeddedFiles << /Names [\n  \n] >>\n>>\n>>\nendobj'), 'pix.pdf')
+  check(pdf(objStm('<</Names<</JavaScript<</Names[]>>/EmbeddedFiles<</Names[]>>>>>>')), 'pix.pdf')
+})
+
+test('lista vazia não serve de disfarce para anexo ou script', () => {
+  const empty = '/EmbeddedFiles<</Names[]>>'
+  for (const body of ['/EmbeddedFiles<</Names[(a)5 0 R]>>', '/EmbeddedFiles<</Names[]/Kids[5 0 R]>>',
+    `${empty}/EmbeddedFiles 5 0 R`, `${empty}<</S/JavaScript/JS(x)>>`, `${empty}<</Type/Filespec/EF<</F 9 0 R>>>>`,
+    '<</Type/Filespec/EF 9 0 R>>', '<</Subtype/FileAttachment/FS 9 0 R>>', '/EmbeddedFiles<</Names[%\n(a)5 0 R]>>']) {
+    refuses(pdf(body), 'a.pdf', /recusado/)
+    refuses(pdf(objStm(body)), 'a.pdf', /recusado/)
+  }
+})
+
 test('recusa bomba de compressão, vazio e grande demais', () => {
   refuses(pdf(objStm('0'.repeat(30 * 1024 * 1024))), 'a.pdf', /incompleto/)
   refuses(bin(), 'a.pdf', /vazio/)

@@ -168,7 +168,11 @@ function sanitizePng(b: Uint8Array): Bytes {
 // Um nome pode vir disfarçado, como /J#61vaScript.
 const plainNames = (text: string) =>
   text.replace(/#([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-const ACTIVE = /\/(?:JavaScript|Launch|EmbeddedFiles?|RichMedia|XFA|SubmitForm|ImportData)(?![A-Za-z0-9])/
+const ACTIVE = /\/(?:JavaScript|Launch|EmbeddedFiles?|FileAttachment|RichMedia|XFA|SubmitForm|ImportData)(?![A-Za-z0-9])|\/EF\s*(?:<<|\d+\s+\d+\s+R)/
+// Geradores comuns em bancos (FPDF) sempre escrevem estas listas, mesmo vazias.
+// Só a forma exatamente vazia é tolerada; qualquer item a mais volta a recusar.
+const EMPTY_LIST = /\/(?:EmbeddedFiles|JavaScript)\s*<<\s*\/Names\s*\[\s*\]\s*>>/g
+const hasActiveContent = (text: string) => ACTIVE.test(text.replace(EMPTY_LIST, ' '))
 
 function checkPdf(b: Uint8Array, inflate: Inflater) {
   const raw = new TextDecoder('latin1').decode(b)
@@ -178,7 +182,7 @@ function checkPdf(b: Uint8Array, inflate: Inflater) {
     throw new InvalidFile('PDF com senha não é aceito. Envie uma versão sem senha ou um print.')
   }
   const refuse = () => new InvalidFile('Este PDF tem scripts, formulários ou anexos embutidos e foi recusado. Envie um print.')
-  if (ACTIVE.test(text)) throw refuse()
+  if (hasActiveContent(text)) throw refuse()
 
   // Objetos podem estar comprimidos; abre esses blocos e procura de novo.
   if (!/\/ObjStm(?![A-Za-z0-9])/.test(text)) return
@@ -204,7 +208,7 @@ function checkPdf(b: Uint8Array, inflate: Inflater) {
       }
       budget -= content.length
     }
-    if (ACTIVE.test(plainNames(new TextDecoder('latin1').decode(content)))) throw refuse()
+    if (hasActiveContent(plainNames(new TextDecoder('latin1').decode(content)))) throw refuse()
   }
 }
 

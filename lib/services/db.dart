@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
@@ -655,29 +654,23 @@ class DB {
 
   // ── Avatar ───────────────────────────────────────────────
 
+  // Pasta privada: leitura por link temporário, gravação só pela função
+  // "receipts", com a mesma validação dos comprovantes.
+
   static Future<String?> getAvatarUrl() async {
     final userId = uid;
     final bucket = _sb.storage.from('avatars');
     final objects = await bucket.list(path: userId);
-    if (!objects.any((object) => object.name == 'avatar.jpg')) return null;
-    final url = bucket.getPublicUrl('$userId/avatar.jpg');
-    return '$url?t=${DateTime.now().millisecondsSinceEpoch}';
+    if (!objects.any((object) => object.name == 'avatar')) return null;
+    return bucket.createSignedUrl('$userId/avatar', 3600);
   }
 
-  static Future<void> removeAvatar() async {
-    await _sb.storage.from('avatars').remove(['${uid}/avatar.jpg']);
-  }
+  static Future<void> removeAvatar() =>
+      _receiptRequest('DELETE', {'avatar': '1'});
 
-  static Future<String?> uploadAvatar(List<int> bytes, String mimeType) async {
-    try {
-      final path = '${uid}/avatar.jpg';
-      await _sb.storage.from('avatars').uploadBinary(
-        path, Uint8List.fromList(bytes),
-        fileOptions: FileOptions(contentType: mimeType, upsert: true));
-      return await getAvatarUrl();
-    } catch (e) {
-      throw Exception('Erro ao enviar foto: $e');
-    }
+  static Future<String?> uploadAvatar(PickedReceipt file) async {
+    await _receiptRequest('POST', {'avatar': '1'}, file: file);
+    return getAvatarUrl();
   }
 
   // ── Reset all user data ───────────────────────────────────

@@ -5,6 +5,7 @@ import { InvalidFile, MAX_BYTES, validateFile } from './validate_file.ts'
 const url = Deno.env.get('SUPABASE_URL')!
 const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const BUCKET = 'receipts'
+const AVATARS = 'avatars'
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
 const cors = {
@@ -50,13 +51,43 @@ async function purge(req: Request) {
   if (!secret) return fail(401, 'Não autorizado.')
   const { data: allowed } = await admin.rpc('finops_check_cron_secret', { p_secret: secret })
   if (allowed !== true) return fail(401, 'Não autorizado.')
-  const { data: paths, error } = await admin.rpc('finops_orphan_receipts')
-  if (error) return fail(500, 'Limpeza indisponível.')
-  if (paths.length) {
-    const { error: removal } = await admin.storage.from(BUCKET).remove(paths)
+  let removed = 0
+  for (const [bucket, orphans] of [[BUCKET, 'finops_orphan_receipts'], [AVATARS, 'finops_orphan_avatars']]) {
+    const { data: paths, error } = await admin.rpc(orphans)
+    if (error) return fail(500, 'Limpeza indisponível.')
+    if (!paths.length) continue
+    const { error: removal } = await admin.storage.from(bucket).remove(paths)
     if (removal) return fail(500, 'Limpeza incompleta.')
+    removed += paths.length
   }
-  return reply(200, { ok: true, removed: paths.length })
+  return reply(200, { ok: true, removed })
+}
+
+/** Nome original do arquivo; se vier inválido, cai na validação de extensão. */
+function fileName(req: Request): string {
+  try {
+    return decodeURIComponent(req.headers.get('x-file-name') ?? '')
+  } catch (_) {
+    return ''
+  }
+}
+
+async function saveAvatar(req: Request, userId: string) {
+  const file = validateFile(await readBody(req), fileName(req), inflate)
+  if (!file.mime.startsWith('image/')) throw new InvalidFile('A foto de perfil precisa ser JPG ou PNG.')
+  if (file.bytes.length > 2 * 1024 * 1024) throw new InvalidFile('A foto passa do limite de 2 MB.')
+  const { error } = await admin.storage.from(AVATARS)
+    .upload(`${userId}/avatar`, file.bytes, { contentType: file.mime, upsert: true, cacheControl: '0' })
+  if (error) {
+    console.error('Avatar upload failed', error.name)
+    return fail(502, 'Não foi possível guardar a foto. Tente de novo.')
+  }
+  return reply(201, { ok: true })
+}
+
+async function removeAvatar(userId: string) {
+  const { error } = await admin.storage.from(AVATARS).remove([`${userId}/avatar`])
+  return error ? fail(502, 'Não foi possível remover a foto. Tente de novo.') : reply(200, { ok: true })
 }
 
 async function upload(req: Request, userId: string, transactionId: string) {
@@ -65,11 +96,7 @@ async function upload(req: Request, userId: string, transactionId: string) {
     .eq('id', transactionId).eq('user_id', userId).eq('type', 'expense').maybeSingle()
   if (!expense) return fail(...LIMITS.receipt_expense_not_found)
 
-  let rawName = ''
-  try {
-    rawName = decodeURIComponent(req.headers.get('x-file-name') ?? '')
-  } catch (_) { /* nome inválido: cai na validação de extensão */ }
-  const file = validateFile(await readBody(req), rawName, inflate)
+  const file = validateFile(await readBody(req), fileName(req), inflate)
 
   // O nome no armazenamento é sorteado; o original só serve para exibir.
   const path = `${userId}/${transactionId}/${crypto.randomUUID()}.${file.extension}`
@@ -116,6 +143,10 @@ Deno.serve(async (req) => {
       .select('status').eq('id', user.id).maybeSingle()
     if (profile?.status !== 'approved') return fail(403, 'Conta ainda não aprovada.')
 
+    if (query.has('avatar')) {
+      if (req.method === 'POST') return await saveAvatar(req, user.id)
+      if (req.method === 'DELETE') return await removeAvatar(user.id)
+    }
     const transactionId = query.get('transaction_id') ?? ''
     if (req.method === 'POST' && UUID.test(transactionId)) return await upload(req, user.id, transactionId)
     const id = query.get('id') ?? ''

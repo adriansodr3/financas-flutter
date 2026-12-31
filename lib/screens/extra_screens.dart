@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'admin_screen.dart';
 import 'export_simulator_screen.dart';
 import '../main.dart' show themeNotifier, setTheme;
 import '../utils/fullscreen.dart';
 import '../models/models.dart';
 import '../services/db.dart';
+import '../services/receipt_picker.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
@@ -1350,18 +1351,17 @@ class ProfileScreenState extends State<ProfileScreen> {
     if (source == null) return;
 
     try {
-      final picker = ImagePicker();
-      final file   = await picker.pickImage(source: source, maxWidth: 512, maxHeight: 512, imageQuality: 85);
-      if (file == null) return;
+      final file = await pickReceiptImage(source, maxSide: 512);
+      if (file == null || !mounted) return;
       setState(() => _uploadingAvatar = true);
-      final bytes = await file.readAsBytes();
-      final url   = await DB.uploadAvatar(bytes, 'image/jpeg');
+      final url = await DB.uploadAvatar(file);
       if (mounted) setState(() { _avatarUrl = url; _uploadingAvatar = false; });
     } catch (e) {
       if (mounted) {
         setState(() => _uploadingAvatar = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro: $e'), backgroundColor: kRed));
+          SnackBar(backgroundColor: kRed, content: Text(e is ReceiptException
+              ? e.message : 'Não foi possível enviar a foto. Tente de novo.')));
       }
     }
   }
