@@ -47,3 +47,14 @@ export function upcomingDueAlert(expense: FixedExpenseForAlert, now: Date): DueA
 
   return null
 }
+
+/** Um aviso por dia de vencimento, com a quantidade de contas. */
+export function groupByDueDate(alerts: DueAlert[]): (DueAlert & { count: number })[] {
+  const groups = new Map<string, DueAlert & { count: number }>()
+  for (const alert of alerts) {
+    const group = groups.get(alert.iso)
+    if (group) group.count++
+    else groups.set(alert.iso, { ...alert, tag: `due-${alert.iso}`, count: 1 })
+  }
+  return [...groups.values()].sort((a, b) => a.daysUntil - b.daysUntil)
+}

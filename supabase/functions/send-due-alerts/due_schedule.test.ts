@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { upcomingDueAlert } from './due_schedule.ts'
+import { groupByDueDate, upcomingDueAlert } from './due_schedule.ts'
 
 const expense = { id: 'bill-one', due_day: 2, valid_from: '2026-12-01' }
 
@@ -35,4 +35,15 @@ test('gives distinct tags to distinct bills on the same date', () => {
   assert.ok(first)
   assert.ok(second)
   assert.notEqual(first.tag, second.tag)
+})
+
+test('sends one alert per due date with the number of bills', () => {
+  const groups = groupByDueDate([
+    { daysUntil: 7, iso: '2027-01-13', tag: 'a' },
+    { daysUntil: 1, iso: '2027-01-07', tag: 'b' },
+    { daysUntil: 7, iso: '2027-01-13', tag: 'c' },
+  ])
+  assert.deepEqual(groups.map((g) => [g.iso, g.count, g.tag]), [
+    ['2027-01-07', 1, 'due-2027-01-07'], ['2027-01-13', 2, 'due-2027-01-13'],
+  ])
 })
