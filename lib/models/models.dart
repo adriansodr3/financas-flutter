@@ -69,6 +69,7 @@ class Transaction {
   final String? categoryName;
   final String? categoryIcon;
   final String? creditCardName; // joined de credit_cards
+  final int receiptCount;       // comprovantes anexados
 
   const Transaction({
     required this.id,
@@ -88,6 +89,7 @@ class Transaction {
     this.categoryName,
     this.categoryIcon,
     this.creditCardName,
+    this.receiptCount = 0,
   });
 
   factory Transaction.fromMap(Map<String, dynamic> m) => Transaction(
@@ -114,6 +116,7 @@ class Transaction {
         creditCardName: m['credit_cards'] != null
             ? (m['credit_cards'] as Map)['name'] as String?
             : null,
+        receiptCount: (m['receipts'] as List?)?.length ?? 0,
       );
 
   bool get isExpense => type == 'expense';
@@ -128,6 +131,26 @@ class Transaction {
     if (installmentId != null) return ' (${installmentNumber}x)';
     return '';
   }
+}
+
+// ── Receipt ───────────────────────────────────────────────────
+
+class Receipt {
+  final String id;
+  final String fileName;
+  final String mimeType;
+  final int sizeBytes;
+  final String url; // link temporário
+
+  const Receipt({
+    required this.id, required this.fileName, required this.mimeType,
+    required this.sizeBytes, required this.url,
+  });
+
+  bool get isPdf => mimeType == 'application/pdf';
+  String get sizeLabel => sizeBytes < 1024 * 1024
+      ? '${(sizeBytes / 1024).ceil()} KB'
+      : '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
 }
 
 // ── CreditCard ────────────────────────────────────────────────

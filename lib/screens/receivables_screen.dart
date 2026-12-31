@@ -162,7 +162,7 @@ class ReceivablesScreenState extends State<ReceivablesScreen> {
           builder: (_) => AlertDialog(
             title: const Text('Lançamento modificado'),
             content: const Text(
-              'O lançamento vinculado foi editado manualmente após a baixa.\n\n'
+              'O lançamento vinculado foi editado ou recebeu um comprovante após a baixa.\n\n'
               'Para desfazer: vá em Lançamentos, remova o lançamento '
               'manualmente e depois volte aqui para desfazer a baixa.',
             ),

@@ -220,6 +220,14 @@ jobs:
               print('index.html atualizado com a cor da página')
           PYEOF
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Testar as funções do servidor
+        run: node --experimental-strip-types --test supabase/functions/*/*.test.ts
+
       - name: Testar Flutter
         run: flutter test
 

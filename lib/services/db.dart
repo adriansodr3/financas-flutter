@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import 'receipt_picker.dart' show PickedReceipt, ReceiptException;
 
 class DB {
   static final _sb = Supabase.instance.client;
@@ -86,7 +89,7 @@ class DB {
     for (var offset = 0; ; offset += pageSize) {
       final data = await _sb
           .from('transactions')
-          .select('*, categories(name, icon, color), credit_cards(name)')
+          .select('*, categories(name, icon, color), credit_cards(name), receipts(id)')
           .eq('user_id', uid)
           .gte('date', start)
           .lt('date', end)
@@ -133,7 +136,8 @@ class DB {
     return total;
   }
 
-  static Future<void> createTransaction({
+  /// Retorna o id do lançamento criado.
+  static Future<String> createTransaction({
     required String type,
     required double amount,
     required String description,
@@ -147,7 +151,7 @@ class DB {
     String? purchaseDate,
     bool? isPaid,
   }) async {
-    await _sb.from('transactions').insert({
+    final row = await _sb.from('transactions').insert({
       'user_id': uid,
       'category_id': categoryId,
       'type': type,
@@ -161,7 +165,59 @@ class DB {
       'credit_card_id': creditCardId,
       'purchase_date': purchaseDate,
       if (isPaid != null) 'is_paid': isPaid,
-    });
+    }).select('id').single();
+    return row['id'] as String;
+  }
+
+  // ── Comprovantes ──────────────────────────────────────────
+  // A leitura é direta (cada um só vê os seus). Envio e exclusão passam pela
+  // função "receipts", que valida o arquivo; o banco recusa gravação direta.
+
+  static const _receiptsUrl =
+      'https://cogmxnspkpqycygqlvwu.supabase.co/functions/v1/receipts';
+
+  static Future<List<Receipt>> getReceipts(String transactionId) async {
+    final rows = await _sb.from('receipts')
+        .select('id, path, file_name, mime_type, size_bytes')
+        .eq('transaction_id', transactionId)
+        .order('created_at', ascending: true) as List;
+    return Future.wait(rows.map((r) async => Receipt(
+          id: r['id'] as String,
+          fileName: r['file_name'] as String,
+          mimeType: r['mime_type'] as String,
+          sizeBytes: r['size_bytes'] as int,
+          url: await _sb.storage.from('receipts')
+              .createSignedUrl(r['path'] as String, 600),
+        )));
+  }
+
+  static Future<void> uploadReceipt(String transactionId, PickedReceipt file) =>
+      _receiptRequest('POST', {'transaction_id': transactionId}, file: file);
+
+  static Future<void> deleteReceipt(String id) =>
+      _receiptRequest('DELETE', {'id': id});
+
+  static Future<void> _receiptRequest(String method, Map<String, String> query,
+      {PickedReceipt? file}) async {
+    if (_sb.auth.currentSession?.isExpired ?? false) await _sb.auth.refreshSession();
+    final token = _sb.auth.currentSession?.accessToken;
+    if (token == null) throw const ReceiptException('Sua sessão expirou. Entre de novo.');
+    final request = http.Request(
+        method, Uri.parse(_receiptsUrl).replace(queryParameters: query));
+    request.headers['Authorization'] = 'Bearer $token';
+    if (file != null) {
+      request.headers['Content-Type'] = 'application/octet-stream';
+      request.headers['X-File-Name'] = Uri.encodeComponent(file.name);
+      request.bodyBytes = file.bytes;
+    }
+    final response = await http.Response.fromStream(
+        await request.send().timeout(const Duration(seconds: 60)));
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    String? message;
+    try {
+      message = (jsonDecode(utf8.decode(response.bodyBytes)) as Map)['error'] as String?;
+    } catch (_) {}
+    throw ReceiptException(message ?? 'Não foi possível concluir. Tente de novo.');
   }
 
   static Future<void> updateTransaction({

@@ -159,7 +159,8 @@ class TxTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}',
+                      '${fmtDate(tx.date)}  •  ${tx.categoryName ?? "—"}'
+                      '${tx.receiptCount > 0 ? "  •  📎" : ""}',
                       style: TextStyle(fontSize: 11, color: kMuted),
                     ),
                     if (tx.cardLabel != null) ...[

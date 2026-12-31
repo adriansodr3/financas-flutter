@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/db.dart';
 import '../theme.dart';
+import '../widgets/receipts.dart';
 import '../widgets/widgets.dart';
 import 'tx_form_sheet.dart';
 
@@ -22,6 +23,7 @@ class TxActionSheet extends StatefulWidget {
 class _TxActionSheetState extends State<TxActionSheet> {
   bool _savingPayment = false;
   String? _paymentError;
+  bool _receiptsChanged = false;
 
   Future<void> _setPaid(bool paid) async {
     if (_savingPayment) return;
@@ -97,6 +99,12 @@ class _TxActionSheetState extends State<TxActionSheet> {
           const SizedBox(height: 8),
         ],
 
+        if (tx.isExpense) ...[
+          const SizedBox(height: 8),
+          ReceiptsSection(transactionId: tx.id, onChanged: () => _receiptsChanged = true),
+          const SizedBox(height: 16),
+        ],
+
         // Botão Editar
         if (!isInst) SizedBox(width: double.infinity, child: OutlinedButton.icon(
           onPressed: _savingPayment ? null : () async {
@@ -151,7 +159,9 @@ class _TxActionSheetState extends State<TxActionSheet> {
           onPressed: _savingPayment ? null : () async {
             final label = isFixed ? 'Excluir lancamento fixo de ${month.toString().padLeft(2,"0")}/$year?'
                 : isInst ? 'Excluir esta parcela?' : 'Excluir este lancamento?';
-            final ok = await confirmSheet(context, title: 'Excluir', body: label, confirmLabel: 'Excluir');
+            final ok = await confirmSheet(context, title: 'Excluir', 
+                body: tx.isExpense ? '$label\nOs comprovantes anexados também serão apagados.' : label,
+                confirmLabel: 'Excluir');
             if (ok == true && context.mounted) {
               try {
                 if (isFixed && tx.fixedExpenseId != null) {
@@ -173,8 +183,8 @@ class _TxActionSheetState extends State<TxActionSheet> {
         )),
         const SizedBox(height: 8),
         SizedBox(width: double.infinity, child: TextButton(
-          onPressed: _savingPayment ? null : () => Navigator.pop(context),
-          child: Text('Cancelar', style: TextStyle(color: kMuted)))),
+          onPressed: _savingPayment ? null : () => Navigator.pop(context, _receiptsChanged ? true : null),
+          child: Text('Fechar', style: TextStyle(color: kMuted)))),
       ]),
     ))));
   }

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/db.dart';
+import '../services/receipt_picker.dart';
 import '../theme.dart';
 import '../utils/amount_input.dart';
 import '../widgets/category_picker.dart';
+import '../widgets/receipts.dart';
 import 'credit_cards_screen.dart';
 
 class TxFormSheet extends StatefulWidget {
@@ -22,6 +24,8 @@ class _TxFormSheetState extends State<TxFormSheet> {
   final _purchaseCtrl = TextEditingController(); // data real da compra (cartão)
   String? _categoryId;
   bool _loading = false;
+  PickedReceipt? _receipt; // só em despesa nova; nas já lançadas fica no detalhe
+  String? _receiptError;
 
   // ── Cartão ───────────────────────────────────────────────
   bool _isCreditCard = false;
@@ -191,7 +195,7 @@ class _TxFormSheetState extends State<TxFormSheet> {
         final bool? defaultPaid = _isExpense
             ? (_isCreditCard ? false : true)
             : null; // receitas não têm status padrão
-        await DB.createTransaction(
+        final id = await DB.createTransaction(
           type: widget.type, amount: amt,
           description: _descCtrl.text.trim(),
           date: _dateCtrl.text.trim(), categoryId: _categoryId,
@@ -199,6 +203,19 @@ class _TxFormSheetState extends State<TxFormSheet> {
           purchaseDate: purchaseDate,
           isPaid: defaultPaid,
         );
+        final receipt = _receipt;
+        if (receipt != null) {
+          // A despesa já está salva: falha aqui não pode fazer lançar de novo.
+          try {
+            await DB.uploadReceipt(id, receipt);
+          } catch (e) {
+            final reason = e is ReceiptException ? e.message : 'Sem resposta do servidor.';
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              duration: const Duration(seconds: 8),
+              content: Text('Despesa salva, mas o comprovante não foi anexado. $reason '
+                  'Toque na despesa para tentar de novo.')));
+          }
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
@@ -358,6 +375,33 @@ class _TxFormSheetState extends State<TxFormSheet> {
             initialId: widget.tx?.categoryId,
             autoSelectFirst: !_isEdit,
           ),
+          if (_isExpense && !_isEdit) ...[
+            const SizedBox(height: 16),
+            Text('Comprovante (opcional)', style: TextStyle(fontSize: 12, color: kMuted)),
+            const SizedBox(height: 6),
+            if (_receipt == null)
+              ReceiptPickButtons(
+                enabled: !_loading,
+                onPicked: (file) {
+                  if (mounted) setState(() { _receipt = file; _receiptError = null; });
+                },
+                onError: (message) {
+                  if (mounted) setState(() => _receiptError = message);
+                },
+              )
+            else
+              ListTile(
+                dense: true, contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.attach_file, color: kPurple),
+                title: Text(_receipt!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: IconButton(
+                  tooltip: 'Remover comprovante',
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: _loading ? null : () => setState(() => _receipt = null)),
+              ),
+            if (_receiptError != null)
+              Text(_receiptError!, style: const TextStyle(color: kRed, fontSize: 12)),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
