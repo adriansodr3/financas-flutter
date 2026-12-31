@@ -405,8 +405,8 @@ const _tabs = <(IconData, IconData, String)>[
 
 /// Barra flutuante com as telas escolhidas; as demais ficam no Menu.
 class _TabBar extends StatelessWidget {
-  static const _main = [0, 2, 3];
-  static const _others = [1, 5, 4, _MainShellState._friendsTab, 6, 8, 7, 10];
+  static const _main = [0, 2, 3, _MainShellState._friendsTab];
+  static const _others = [1, 5, 4, 6, 8, 7, 10];
 
   final int selected;
   final ValueChanged<int> onTap;
@@ -432,7 +432,7 @@ class _TabBar extends StatelessWidget {
       child: ListTile(
         onTap: () {
           Navigator.pop(context);
-          onTap(i); // no próprio toque: o Face ID de Amigos depende disso
+          onTap(i);
         },
         selected: on, selectedTileColor: kPurple.withOpacity(0.12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -442,13 +442,7 @@ class _TabBar extends StatelessWidget {
           child: Icon(on ? _tabs[i].$2 : _tabs[i].$1, color: kPurple, size: 21)),
         title: Text(_tabs[i].$3, style: TextStyle(fontSize: 15, color: kText,
           fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (i == _MainShellState._friendsTab) ValueListenableBuilder<int>(
-            valueListenable: socialBadge,
-            builder: (_, n, __) => n > 0 ? Badge(label: Text(n > 99 ? '99+' : '$n')) : const SizedBox.shrink()),
-          const SizedBox(width: 6),
-          Icon(Icons.chevron_right, color: kMuted, size: 20),
-        ]),
+        trailing: Icon(Icons.chevron_right, color: kMuted, size: 20),
       ),
     );
   }
@@ -493,9 +487,9 @@ class _TabBar extends StatelessWidget {
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Row(children: [
           for (final i in _main)
             _item(icon: i == selected ? _tabs[i].$2 : _tabs[i].$1, label: _tabs[i].$3, on: i == selected,
-              onTap: () => onTap(i)),
+              onTap: () => onTap(i), badge: i == _MainShellState._friendsTab),
           _item(icon: Icons.grid_view_rounded, label: 'Menu', on: _others.contains(selected),
-            onTap: () => _openMenu(context), badge: true), // avisos de Amigos
+            onTap: () => _openMenu(context)),
         ])),
       ),
     ),
