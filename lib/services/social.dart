@@ -116,7 +116,9 @@ class Social {
   }
 }
 
-enum ChatAccess { loading, failed, setup, password, biometric, open }
+/// [renew]: o administrador pediu a troca da senha e a chave ainda abre aqui;
+/// a nova senha protege a mesma chave e o histórico continua legível.
+enum ChatAccess { loading, failed, setup, password, biometric, renew, open }
 
 /// Chave das conversas neste aparelho: criada com uma senha própria e, se a
 /// pessoa quiser, trancada pelo Face ID ou pela digital.
@@ -135,6 +137,7 @@ class ChatSession extends ChangeNotifier {
 
   ChatAccess access = ChatAccess.loading;
   bool biometricAvailable = false;
+  bool resetRequested = false;
   bool _authenticating = false;
 
   bool get isOpen => access == ChatAccess.open;
@@ -144,6 +147,8 @@ class ChatSession extends ChangeNotifier {
     access = value;
     notifyListeners();
   }
+
+  void _setOpen() => _set(resetRequested ? ChatAccess.renew : ChatAccess.open);
 
   void _sync() {
     final uid = DB.uid;
@@ -157,6 +162,7 @@ class ChatSession extends ChangeNotifier {
     _key = null;
     _bio = null;
     _pendingBio = null;
+    resetRequested = false;
     _conversationKeys.clear();
     access = ChatAccess.loading;
   }
@@ -165,8 +171,11 @@ class ChatSession extends ChangeNotifier {
     try {
       _sync();
       final uid = _uid!;
-      biometricAvailable = await Biometric.available();
-      final row = await Supabase.instance.client.rpc('social_my_key');
+      if (!biometricAvailable) biometricAvailable = await Biometric.available();
+      final sb = Supabase.instance.client;
+      final asked = sb.auth.getUser().then<Object?>((r) => r.user?.appMetadata['chat_reset_at'], onError: (_) => null);
+      final row = await sb.rpc('social_my_key');
+      final resetAt = DateTime.tryParse('${await asked}');
       if (_uid != uid) return;
       if (row == null) {
         _key = null;
@@ -176,7 +185,9 @@ class ChatSession extends ChangeNotifier {
       serverKeyId = m['id'] as String;
       _server = WrappedKey(publicKey: m['public_key'] as String, wrapped: m['wrapped_key'] as String,
           salt: m['salt'] as String, iterations: (m['iterations'] as num).toInt());
-      if (_key != null && _key!.publicKey == _server!.publicKey) return _set(ChatAccess.open);
+      // Vale até a pessoa criar uma senha depois do pedido.
+      resetRequested = resetAt != null && resetAt.isAfter(DateTime.parse(m['created_at'] as String));
+      if (_key != null && _key!.publicKey == _server!.publicKey) return _setOpen();
       _key = null;
       _conversationKeys.clear();
 
@@ -188,7 +199,7 @@ class ChatSession extends ChangeNotifier {
       final local = _stored(prefs, _keyPref);
       if (local != null) {
         _key = ChatKeyPair(_server!.publicKey, base64Decode(local['private'] as String));
-        return _set(ChatAccess.open);
+        return _setOpen();
       }
       _set(ChatAccess.password);
     } catch (_) {
@@ -214,18 +225,37 @@ class ChatSession extends ChangeNotifier {
   Future<void> create(String password, {bool reset = false}) async {
     final uid = _uid;
     final pair = await ChatCrypto.newKeyPair();
-    final wrapped = await ChatCrypto.wrap(pair, password);
-    final id = await Supabase.instance.client.rpc('social_set_key', params: {
-      'p_public': wrapped.publicKey, 'p_wrapped': wrapped.wrapped, 'p_salt': wrapped.salt,
-      'p_iterations': wrapped.iterations, 'p_replace': reset ? serverKeyId : null,
-    });
+    final wrapped = await _register(pair, password, reset ? serverKeyId : null);
     if (_uid != uid) return;
-    serverKeyId = id as String;
     _server = wrapped;
     _bio = null;
     _pendingBio = null;
     _conversationKeys.clear();
     await _open(pair);
+  }
+
+  /// Nova senha para a mesma chave: nada do histórico se perde.
+  Future<void> renew(String password) async {
+    final pair = _key, uid = _uid;
+    if (pair == null) return;
+    final wrapped = await _register(pair, password, serverKeyId);
+    if (_uid != uid) return;
+    _server = wrapped;
+    await _open(pair);
+  }
+
+  Future<WrappedKey> _register(ChatKeyPair pair, String password, String? replaces) async {
+    final uid = _uid;
+    final wrapped = await ChatCrypto.wrap(pair, password);
+    final id = await Supabase.instance.client.rpc('social_set_key', params: {
+      'p_public': wrapped.publicKey, 'p_wrapped': wrapped.wrapped, 'p_salt': wrapped.salt,
+      'p_iterations': wrapped.iterations, 'p_replace': replaces,
+    });
+    if (_uid == uid) {
+      serverKeyId = id as String;
+      resetRequested = false;
+    }
+    return wrapped;
   }
 
   Future<void> unlock(String password) async {
@@ -243,7 +273,7 @@ class ChatSession extends ChangeNotifier {
       await prefs.setString(_keyPref,
           jsonEncode({'public': pair.publicKey, 'private': base64Encode(pair.privateKey)}));
     }
-    _set(ChatAccess.open);
+    _setOpen();
   }
 
   /// Precisa partir direto de um toque: o iOS recusa se houver espera antes.
@@ -256,7 +286,7 @@ class ChatSession extends ChangeNotifier {
       final pair = await ChatCrypto.unwrapWithSecret(bio.wrapped, secret, server.publicKey);
       if (_uid != uid) return;
       _key = pair;
-      _set(ChatAccess.open);
+      _setOpen();
     } on WrongSecret {
       throw const BiometricException('Não foi possível abrir com a biometria. Use a senha.');
     } finally {

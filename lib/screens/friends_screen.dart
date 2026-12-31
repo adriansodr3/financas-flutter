@@ -60,7 +60,9 @@ class _UnlockState extends State<_Unlock> {
   final _session = ChatSession.instance;
   final _pass = TextEditingController(), _confirm = TextEditingController();
   bool _busy = false, _visible = false;
-  bool _reset = false, _usePassword = false;
+  // Reset pedido pelo administrador sem a chave neste aparelho: já começa na senha nova.
+  late bool _reset = _session.access == ChatAccess.password && _session.resetRequested;
+  bool _usePassword = false;
   String? _error;
 
   @override
@@ -83,6 +85,8 @@ class _UnlockState extends State<_Unlock> {
     }
   }
 
+  bool get _renewing => _session.access == ChatAccess.renew;
+
   void _submit(bool creating) {
     if (_busy) return;
     if (creating) {
@@ -94,7 +98,7 @@ class _UnlockState extends State<_Unlock> {
         setState(() => _error = 'As senhas não são iguais.');
         return;
       }
-      _run(() => _session.create(_pass.text, reset: _reset),
+      _run(() => _renewing ? _session.renew(_pass.text) : _session.create(_pass.text, reset: _reset),
           'Não foi possível criar a senha. Tente novamente.');
     } else if (_pass.text.isNotEmpty) {
       _run(() => _session.unlock(_pass.text), 'Não foi possível abrir. Tente novamente.');
@@ -124,7 +128,8 @@ class _UnlockState extends State<_Unlock> {
 
   @override
   Widget build(BuildContext context) {
-    final creating = _session.access == ChatAccess.setup || _reset;
+    final asked = _session.resetRequested;
+    final creating = _session.access == ChatAccess.setup || _renewing || _reset;
     final biometric = _session.access == ChatAccess.biometric && !_usePassword;
     return Center(child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -133,11 +138,16 @@ class _UnlockState extends State<_Unlock> {
           decoration: BoxDecoration(color: kPurple.withOpacity(0.15), shape: BoxShape.circle),
           child: Icon(biometric ? Icons.fingerprint : Icons.lock_outline, color: kPurple, size: 36)),
         const SizedBox(height: 16),
-        Text(biometric ? 'Conversas protegidas' : creating ? 'Crie a senha das conversas' : 'Senha das conversas',
+        Text(biometric ? 'Conversas protegidas' : creating ? (asked ? 'Crie uma nova senha das conversas' : 'Crie a senha das conversas') : 'Senha das conversas',
           textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Text(
           biometric ? 'Use o Face ID ou a biometria do celular para abrir.'
+              : _renewing
+                  ? 'O administrador pediu a troca da sua senha das conversas. Suas mensagens continuam aqui.'
+              : creating && asked
+                  ? 'O administrador pediu a troca da sua senha das conversas. Sem a senha atual, '
+                    'as mensagens antigas não abrem mais para você.'
               : creating
                   ? 'As mensagens são criptografadas de ponta a ponta: só você e seu amigo conseguem ler. '
                     'Esta senha é separada da de entrar no app.'
@@ -165,6 +175,9 @@ class _UnlockState extends State<_Unlock> {
             onPressed: _busy ? null : () => _submit(creating),
             child: Text(_busy ? 'Aguarde…' : creating ? 'Criar senha' : 'Abrir'))),
           if (!creating) TextButton(onPressed: _busy ? null : _forgot, child: const Text('Esqueci a senha')),
+          if (creating && asked && !_renewing && !_usePassword) TextButton(
+            onPressed: _busy ? null : () => setState(() { _reset = false; _error = null; _pass.clear(); _confirm.clear(); }),
+            child: const Text('Ainda lembro a senha atual')),
           if (_usePassword) TextButton(
             onPressed: _busy ? null : () => setState(() { _usePassword = false; _reset = false; _error = null; }),
             child: const Text('Voltar')),
@@ -236,6 +249,7 @@ class FriendsScreenState extends State<FriendsScreen> {
   Future<void> load() async {
     if (_session.isOpen) {
       _loadFriends();
+      await _session.load(); // senha trocada em outro aparelho ou pelo administrador
     } else if (_session.access != ChatAccess.biometric) {
       await _session.load();
     }

@@ -389,59 +389,107 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
   }
 }
 
-/// Barra de abas. Com muitas abas, o nome da atual não cabe na largura do
-/// próprio ícone: ele avança sobre os vizinhos, que não mostram nome.
+const _tabs = <(IconData, IconData, String)>[
+  (Icons.home_outlined, Icons.home_rounded, 'Início'),
+  (Icons.receipt_long_outlined, Icons.receipt_long, 'Lançamentos'),
+  (Icons.view_week_outlined, Icons.view_week, 'Parcelas'),
+  (Icons.push_pin_outlined, Icons.push_pin, 'Fixos'),
+  (Icons.swap_horiz_outlined, Icons.swap_horiz, 'A receber e a pagar'),
+  (Icons.credit_card_outlined, Icons.credit_card, 'Cartões'),
+  (Icons.bar_chart_outlined, Icons.bar_chart, 'Relatórios'),
+  (Icons.label_outline, Icons.label, 'Categorias'),
+  (Icons.savings_outlined, Icons.savings, 'Investimentos'),
+  (Icons.group_outlined, Icons.group, 'Amigos'),
+  (Icons.person_outline, Icons.person, 'Perfil'),
+];
+
+/// Barra flutuante com as quatro telas mais usadas; as demais ficam no Menu.
 class _TabBar extends StatelessWidget {
+  static const _main = [0, 1, 5, _MainShellState._friendsTab];
+  static const _others = [2, 3, 4, 6, 8, 7, 10];
+
   final int selected;
   final ValueChanged<int> onTap;
   const _TabBar({required this.selected, required this.onTap});
 
-  static const _tabs = <(IconData, IconData, String)>[
-    (Icons.home_outlined, Icons.home, 'Início'),
-    (Icons.receipt_long_outlined, Icons.receipt_long, 'Lançamentos'),
-    (Icons.view_week_outlined, Icons.view_week, 'Parcelas'),
-    (Icons.push_pin_outlined, Icons.push_pin, 'Fixos'),
-    (Icons.swap_horiz_outlined, Icons.swap_horiz, 'A receber'),
-    (Icons.credit_card_outlined, Icons.credit_card, 'Cartões'),
-    (Icons.bar_chart_outlined, Icons.bar_chart, 'Relatórios'),
-    (Icons.label_outline, Icons.label, 'Categorias'),
-    (Icons.savings_outlined, Icons.savings, 'Investimentos'),
-    (Icons.group_outlined, Icons.group, 'Amigos'),
-    (Icons.person_outline, Icons.person, 'Perfil'),
-  ];
+  Future<void> _openMenu(BuildContext context) async {
+    final tab = await showModalBottomSheet<int>(context: context, isScrollControlled: true,
+      builder: (ctx) => SafeArea(child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 40, height: 4,
+            decoration: BoxDecoration(color: kMuted.withOpacity(0.4), borderRadius: BorderRadius.circular(2))),
+          const SizedBox(height: 14),
+          for (final i in _others) _menuItem(ctx, i),
+        ]),
+      )));
+    if (tab != null) onTap(tab);
+  }
 
-  Widget _icon(int i, bool on) {
-    final icon = Icon(on ? _tabs[i].$2 : _tabs[i].$1, size: 24, color: on ? kPurple : kTextDim);
-    if (i != _MainShellState._friendsTab) return icon;
-    return ValueListenableBuilder<int>(
-      valueListenable: socialBadge,
-      builder: (_, n, __) => Badge(isLabelVisible: n > 0, label: Text(n > 99 ? '99+' : '$n'), child: icon),
+  Widget _menuItem(BuildContext context, int i) {
+    final on = i == selected;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: ListTile(
+        onTap: () => Navigator.pop(context, i),
+        selected: on, selectedTileColor: kPurple.withOpacity(0.12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        leading: Container(width: 40, height: 40,
+          decoration: BoxDecoration(color: kPurple.withOpacity(0.14), borderRadius: BorderRadius.circular(12)),
+          child: Icon(on ? _tabs[i].$2 : _tabs[i].$1, color: kPurple, size: 21)),
+        title: Text(_tabs[i].$3, style: TextStyle(fontSize: 15, color: kText,
+          fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
+        trailing: Icon(Icons.chevron_right, color: kMuted, size: 20),
+      ),
     );
   }
 
+  Widget _item({required IconData icon, required String label, required bool on,
+      required VoidCallback onTap, bool badge = false}) {
+    final color = on ? kPurple : kTextDim;
+    final image = Icon(icon, size: 24, color: color);
+    return Expanded(child: Semantics(button: true, selected: on, label: label, child: InkWell(
+      onTap: onTap, borderRadius: BorderRadius.circular(20),
+      child: ExcludeSemantics(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 200), curve: Curves.easeOut,
+          width: 48, height: 30, alignment: Alignment.center,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(15),
+            color: kPurple.withOpacity(on ? 0.16 : 0)),
+          child: !badge ? image : ValueListenableBuilder<int>(
+            valueListenable: socialBadge,
+            builder: (_, n, __) => Badge(isLabelVisible: n > 0, label: Text(n > 99 ? '99+' : '$n'), child: image)),
+        ),
+        const SizedBox(height: 3),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: FittedBox(fit: BoxFit.scaleDown,
+          child: Text(label, maxLines: 1, style: TextStyle(fontSize: 11, color: color,
+            fontWeight: on ? FontWeight.w700 : FontWeight.w500)))),
+      ])),
+    )));
+  }
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surface,
-    child: SafeArea(top: false, child: SizedBox(height: 68, child: Row(children: [
-      for (var i = 0; i < _tabs.length; i++)
-        Expanded(child: Semantics(
-          button: true, selected: i == selected, label: _tabs[i].$3,
-          child: InkResponse(
-            onTap: () => onTap(i), radius: 32,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180), height: 32, alignment: Alignment.center,
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
-                  color: kPurple.withOpacity(i == selected ? 0.2 : 0)),
-                child: _icon(i, i == selected),
-              ),
-              if (i == selected) SizedBox(height: 18, child: OverflowBox(
-                maxWidth: 110,
-                child: ExcludeSemantics(child: Text(_tabs[i].$3, maxLines: 1,
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: kText))))),
-            ]),
-          ),
-        )),
-    ]))),
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    minimum: const EdgeInsets.only(bottom: 10),
+    child: Container(
+      height: 66,
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.18), blurRadius: 18, offset: const Offset(0, 6))]),
+      child: Material(
+        color: kSurface, clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: BorderSide(color: kBorder)),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Row(children: [
+          for (final i in _main)
+            _item(icon: i == selected ? _tabs[i].$2 : _tabs[i].$1, label: _tabs[i].$3, on: i == selected,
+              onTap: () => onTap(i), badge: i == _MainShellState._friendsTab),
+          _item(icon: Icons.grid_view_rounded, label: 'Menu', on: _others.contains(selected),
+            onTap: () => _openMenu(context)),
+        ])),
+      ),
+    ),
   );
 }

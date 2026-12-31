@@ -179,7 +179,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _deliver(out);
   }
 
-  Future<void> _deliver(_Outgoing out) async {
+  Future<void> _deliver(_Outgoing out, {bool retry = true}) async {
     setState(() => out.failed = false);
     try {
       final sent = await _session.send(_friend, out.id, out.text);
@@ -192,6 +192,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // Alguém redefiniu a senha: busca a chave atual e deixa a pessoa decidir.
         await _session.load();
         await _reloadFriend().catchError((_) {});
+        if (retry && mounted && _session.isOpen && !_keyChanged) return _deliver(out, retry: false);
         if (mounted) notice(context, 'As chaves da conversa mudaram. Confira e toque na mensagem para reenviar.');
       } else if (mounted) {
         notice(context, socialError(e, 'Mensagem não enviada. Toque nela para tentar de novo.'));

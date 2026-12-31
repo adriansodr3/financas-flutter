@@ -223,6 +223,29 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
+  Future<void> _resetChatPassword(Map<String, dynamic> u) async {
+    final email = u['email'] as String? ?? '';
+    final ok = await confirmSheet(context,
+      title: 'Reset da senha das conversas',
+      body: 'Enviar para "$email" um email para criar uma nova senha das conversas?\n\n'
+          'As mensagens antigas só continuam legíveis para a pessoa se o celular dela ainda abrir as conversas '
+          'ou se ela lembrar a senha atual. Você não passa a ver nenhuma mensagem.',
+      confirmLabel: 'Enviar', confirmColor: kOrange);
+    if (ok != true) return;
+    String message;
+    try {
+      await _call({'action': 'reset-chat-password', 'userId': u['id']});
+      message = 'Email enviado para $email.';
+    } on FunctionException catch (e) {
+      final details = e.details;
+      message = details is Map && details['error'] is String
+          ? '${details['error']}.' : 'Não foi possível pedir a troca. Tente novamente.';
+    } catch (_) {
+      message = 'Não foi possível pedir a troca. Tente novamente.';
+    }
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _deleteUser(Map<String, dynamic> u) async {
     final email = u['email'] as String? ?? '';
     final ok = await confirmSheet(context,
@@ -327,7 +350,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             Expanded(child: OutlinedButton.icon(
                               onPressed: () => _resetPassword(u),
                               icon: const Icon(Icons.lock_reset, size: 15),
-                              label: const Text('Reset senha', style: TextStyle(fontSize: 12)),
+                              label: const Text('Senha de acesso', style: TextStyle(fontSize: 12)),
                               style: OutlinedButton.styleFrom(
                                 side: const BorderSide(color: kOrange),
                                 foregroundColor: kOrange,
@@ -335,9 +358,21 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             )),
                             const SizedBox(width: 8),
                             Expanded(child: OutlinedButton.icon(
+                              onPressed: () => _resetChatPassword(u),
+                              icon: const Icon(Icons.forum_outlined, size: 15),
+                              label: const Text('Senha do chat', style: TextStyle(fontSize: 12)),
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: kOrange),
+                                foregroundColor: kOrange,
+                                padding: const EdgeInsets.symmetric(vertical: 8)),
+                            )),
+                          ]),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            Expanded(child: OutlinedButton.icon(
                               onPressed: () => _deleteUser(u),
                               icon: const Icon(Icons.delete_outline, size: 15),
-                              label: const Text('Excluir', style: TextStyle(fontSize: 12)),
+                              label: const Text('Excluir usuário', style: TextStyle(fontSize: 12)),
                               style: OutlinedButton.styleFrom(
                                 side: const BorderSide(color: kRed),
                                 foregroundColor: kRed,
