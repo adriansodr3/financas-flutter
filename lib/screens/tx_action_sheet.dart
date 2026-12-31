@@ -156,8 +156,12 @@ class _TxActionSheetState extends State<TxActionSheet> {
         ],
 
         SizedBox(width: double.infinity, child: OutlinedButton.icon(
-          onPressed: _savingPayment ? null : () => shareWithFriend(context,
-            kind: 'transaction', ref: tx.id, title: tx.description ?? 'Lançamento'),
+          onPressed: _savingPayment ? null : () {
+            // Fecha antes: o aviso do resultado ficaria escondido atrás desta folha.
+            final nav = Navigator.of(context);
+            nav.pop(_receiptsChanged ? true : null);
+            shareWithFriend(nav.context, kind: 'transaction', ref: tx.id, title: tx.description ?? 'Lançamento');
+          },
           icon: const Icon(Icons.group_outlined),
           label: const Text('Compartilhar com amigo'),
           style: OutlinedButton.styleFrom(side: BorderSide(color: kBorder), foregroundColor: kText,
