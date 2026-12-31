@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/db.dart';
 import '../theme.dart';
 import '../widgets/receipts.dart';
+import '../widgets/share_sheet.dart';
 import '../widgets/widgets.dart';
 import 'tx_form_sheet.dart';
 
@@ -153,6 +154,16 @@ class _TxActionSheetState extends State<TxActionSheet> {
           )),
           const SizedBox(height: 8),
         ],
+
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          onPressed: _savingPayment ? null : () => shareWithFriend(context,
+            kind: 'transaction', ref: tx.id, title: tx.description ?? 'Lançamento'),
+          icon: const Icon(Icons.group_outlined),
+          label: const Text('Compartilhar com amigo'),
+          style: OutlinedButton.styleFrom(side: BorderSide(color: kBorder), foregroundColor: kText,
+            padding: const EdgeInsets.symmetric(vertical: 12)),
+        )),
+        const SizedBox(height: 8),
 
         // Botão Excluir
         SizedBox(width: double.infinity, child: ElevatedButton.icon(

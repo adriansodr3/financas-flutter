@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../utils/amount_input.dart';
 import '../widgets/widgets.dart';
 import '../widgets/category_picker.dart';
+import '../widgets/share_sheet.dart';
 
 class FixedScreen extends StatefulWidget {
   const FixedScreen({super.key});
@@ -440,9 +441,14 @@ class FixedScreenState extends State<FixedScreen> {
                         trailing: PopupMenuButton<String>(
                           icon: Icon(Icons.more_vert, color: kMuted),
                           color: kSurface,
-                          onSelected: (v) { if(v=='edit') _editFixed(f); else _deactivateForward(f); },
+                          onSelected: (v) {
+                            if (v == 'edit') _editFixed(f);
+                            if (v == 'share') shareWithFriend(context, kind: 'fixed', ref: f.id, title: f.description);
+                            if (v == 'del') _deactivateForward(f);
+                          },
                           itemBuilder: (_) => [
                             PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: kPurple, size: 18), SizedBox(width: 8), Text('Editar', style: TextStyle())])),
+                            PopupMenuItem(value: 'share', child: Row(children: [Icon(Icons.group_outlined, color: kPurple, size: 18), const SizedBox(width: 8), const Text('Compartilhar')])),
                             const PopupMenuItem(value: 'del',  child: Row(children: [Icon(Icons.delete_outline, color: kRed, size: 18), SizedBox(width: 8), Text('Desativar', style: TextStyle(color: kRed))])),
                           ],
                         ),

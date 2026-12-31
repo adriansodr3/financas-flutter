@@ -6,14 +6,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'services/db.dart';
+import 'services/app_link.dart';
 import 'services/page_color.dart';
 import 'services/push_service.dart';
+import 'services/social.dart';
 import 'screens/login_screen.dart';
 import 'screens/set_password_screen.dart';
 import 'screens/pending_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/other_screens.dart';
 import 'screens/extra_screens.dart';
+import 'screens/friends_screen.dart';
 import 'screens/fixed_screen.dart';
 import 'screens/investments_screen.dart';
 import 'screens/receivables_screen.dart';
@@ -251,8 +254,12 @@ class _MainShell extends StatefulWidget {
   State<_MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<_MainShell> {
+class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
+  static const _friendsTab = 9;
+  static const _relockAfter = Duration(minutes: 2);
   int _idx = 0;
+  Timer? _badgeTimer;
+  DateTime? _hiddenAt;
 
   @override
   void initState() {
@@ -260,6 +267,52 @@ class _MainShellState extends State<_MainShell> {
     // Rede lenta: a abertura não espera os dados para sempre.
     Timer(const Duration(seconds: 4), hideSplash);
     unawaited(_enableAlerts());
+    WidgetsBinding.instance.addObserver(this);
+    onOpenTab(_openPendingTab);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openPendingTab();
+      _askName();
+    });
+    ChatSession.instance.load();
+    Social.refreshBadge();
+    _badgeTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_hiddenAt == null) Social.refreshBadge();
+    });
+  }
+
+  @override
+  void dispose() {
+    onOpenTab(null);
+    _badgeTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      _hiddenAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final away = _hiddenAt;
+      _hiddenAt = null;
+      if (away != null && DateTime.now().difference(away) > _relockAfter) ChatSession.instance.lock();
+      Social.refreshBadge();
+    }
+  }
+
+  /// Aba pedida pelo toque em uma notificação.
+  void _openPendingTab() {
+    if (!mounted || takePendingTab() != 'amigos') return;
+    if (_idx != _friendsTab) Navigator.of(context).popUntil((route) => route.isFirst);
+    _onTabChange(_friendsTab);
+  }
+
+  /// Contas sem nome precisam informá-lo: é como os amigos as identificam.
+  Future<void> _askName() async {
+    try {
+      final name = await Social.myName();
+      if (name.first == null && mounted && await showNameDialog(context)) _profKey.currentState?.refresh();
+    } catch (_) {} // sem rede: pergunta na próxima abertura
   }
 
   /// Avisos de vencimento ficam ligados para quem permite no sistema.
@@ -287,9 +340,14 @@ class _MainShellState extends State<_MainShell> {
   final _repKey     = GlobalKey<ReportsScreenState>();
   final _catKey     = GlobalKey<CategoriesScreenState>();
   final _investKey  = GlobalKey<InvestmentsScreenState>();
+  final _friendsKey = GlobalKey<FriendsScreenState>();
   final _profKey    = GlobalKey<ProfileScreenState>();
 
   void _onTabChange(int i) {
+    // O pedido do Face ID ou da digital precisa partir do próprio toque na aba.
+    if (i == _friendsTab && ChatSession.instance.access == ChatAccess.biometric) {
+      ChatSession.instance.unlockWithBiometric().catchError((_) {}); // resta o botão da tela
+    }
     setState(() => _idx = i);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       switch (i) {
@@ -302,10 +360,16 @@ class _MainShellState extends State<_MainShell> {
         case 6: _repKey.currentState?.load(); break;
         case 7: _catKey.currentState?.load(); break;
         case 8: _investKey.currentState?.load(); break;
-        case 9: _profKey.currentState?.refresh(); break;
+        case _friendsTab: _friendsKey.currentState?.load(); break;
+        case 10: _profKey.currentState?.refresh(); break;
       }
     });
   }
+
+  Widget _withBadge(IconData icon) => ValueListenableBuilder<int>(
+    valueListenable: socialBadge,
+    builder: (_, n, __) => Badge(isLabelVisible: n > 0, label: Text(n > 99 ? '99+' : '$n'), child: Icon(icon)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -319,6 +383,7 @@ class _MainShellState extends State<_MainShell> {
       ReportsScreen(key: _repKey),
       CategoriesScreen(key: _catKey),
       InvestmentsScreen(key: _investKey),
+      FriendsScreen(key: _friendsKey),
       ProfileScreen(key: _profKey),
     ];
 
@@ -331,17 +396,18 @@ class _MainShellState extends State<_MainShell> {
         indicatorColor: kPurple.withOpacity(0.2),
         labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
         height: 68,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined),           selectedIcon: Icon(Icons.home),              label: 'Inicio'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined),   selectedIcon: Icon(Icons.receipt_long),      label: 'Lancamentos'),
-          NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Parcelas'),
-          NavigationDestination(icon: Icon(Icons.push_pin_outlined),       selectedIcon: Icon(Icons.push_pin),          label: 'Fixos'),
-          NavigationDestination(icon: Icon(Icons.swap_horiz_outlined),     selectedIcon: Icon(Icons.swap_horiz),        label: 'A receber'),
-          NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Cartoes'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined),      selectedIcon: Icon(Icons.bar_chart),         label: 'Relatorios'),
-          NavigationDestination(icon: Icon(Icons.label_outline),           selectedIcon: Icon(Icons.label),             label: 'Categorias'),
-          NavigationDestination(icon: Icon(Icons.savings_outlined),        selectedIcon: Icon(Icons.savings),           label: 'Investimentos'),
-          NavigationDestination(icon: Icon(Icons.person_outline),          selectedIcon: Icon(Icons.person),            label: 'Perfil'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined),           selectedIcon: Icon(Icons.home),              label: 'Inicio'),
+          const NavigationDestination(icon: Icon(Icons.receipt_long_outlined),   selectedIcon: Icon(Icons.receipt_long),      label: 'Lancamentos'),
+          const NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Parcelas'),
+          const NavigationDestination(icon: Icon(Icons.push_pin_outlined),       selectedIcon: Icon(Icons.push_pin),          label: 'Fixos'),
+          const NavigationDestination(icon: Icon(Icons.swap_horiz_outlined),     selectedIcon: Icon(Icons.swap_horiz),        label: 'A receber'),
+          const NavigationDestination(icon: Icon(Icons.credit_card_outlined),    selectedIcon: Icon(Icons.credit_card),       label: 'Cartoes'),
+          const NavigationDestination(icon: Icon(Icons.bar_chart_outlined),      selectedIcon: Icon(Icons.bar_chart),         label: 'Relatorios'),
+          const NavigationDestination(icon: Icon(Icons.label_outline),           selectedIcon: Icon(Icons.label),             label: 'Categorias'),
+          const NavigationDestination(icon: Icon(Icons.savings_outlined),        selectedIcon: Icon(Icons.savings),           label: 'Investimentos'),
+          NavigationDestination(icon: _withBadge(Icons.group_outlined),    selectedIcon: _withBadge(Icons.group),       label: 'Amigos'),
+          const NavigationDestination(icon: Icon(Icons.person_outline),          selectedIcon: Icon(Icons.person),            label: 'Perfil'),
         ],
       ),
     );

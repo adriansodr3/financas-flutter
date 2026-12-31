@@ -10,6 +10,8 @@ import '../models/models.dart';
 import '../services/db.dart';
 import '../services/receipt_picker.dart';
 import '../services/push_service.dart';
+import '../services/social.dart';
+import 'friends_screen.dart' show showNameDialog;
 import '../theme.dart';
 import '../widgets/widgets.dart';
 
@@ -1241,7 +1243,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class ProfileScreenState extends State<ProfileScreen> {
-  void refresh() { if (mounted) setState(() {}); }
+  void refresh() { if (mounted) { setState(() {}); _loadName(); } }
   final _sb = Supabase.instance.client;
   String get _email => _sb.auth.currentUser?.email ?? '—';
   String? _avatarUrl;
@@ -1257,6 +1259,20 @@ class ProfileScreenState extends State<ProfileScreen> {
     _isFullscreen = isFullscreen;
     _fsSub; // inicia o listener
     _loadAvatar();
+    _loadName();
+  }
+
+  ({String? first, String? last})? _name;
+
+  Future<void> _loadName() async {
+    try {
+      final name = await Social.myName();
+      if (mounted) setState(() => _name = name);
+    } catch (_) {}
+  }
+
+  Future<void> _editName() async {
+    if (await showNameDialog(context, first: _name?.first ?? '', last: _name?.last ?? '')) _loadName();
   }
 
   @override
@@ -1391,6 +1407,7 @@ class ProfileScreenState extends State<ProfileScreen> {
       ));
     }
     try {
+      await ChatSession.instance.forget();
       await _sb.auth.signOut();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1689,13 +1706,24 @@ class ProfileScreenState extends State<ProfileScreen> {
         ),
       )),
       const SizedBox(height: 12),
-      Center(child: Text(_email, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+      if (_name?.first != null)
+        Center(child: Text('${_name!.first} ${_name!.last ?? ''}'.trim(), textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+      Center(child: Text(_email, style: TextStyle(fontSize: _name?.first == null ? 16 : 13,
+        color: _name?.first == null ? kText : kMuted, fontWeight: FontWeight.w600))),
       const SizedBox(height: 4),
       Center(child: Text('Dados sincronizados na nuvem', style: TextStyle(fontSize: 12, color: kMuted))),
       const SizedBox(height: 32),
 
       // Ações
       Card(child: Column(children: [
+        ListTile(
+          leading: Icon(Icons.badge_outlined, color: kPurple),
+          title: const Text('Nome e sobrenome'),
+          trailing: Icon(Icons.chevron_right, color: kMuted),
+          onTap: _editName,
+        ),
+        Divider(height: 1, color: kBorder),
         ListTile(
           leading: Icon(Icons.lock_outline, color: kPurple),
           title: const Text('Alterar Senha', style: TextStyle()),

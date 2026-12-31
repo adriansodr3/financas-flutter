@@ -24,6 +24,9 @@ dependencies:
   intl: ^0.19.0
   google_fonts: ^6.2.1
 
+  # Conversas criptografadas de ponta a ponta
+  cryptography: ^2.7.0
+
   # Utils
   uuid: ^4.3.3
   image_picker: ^1.0.7

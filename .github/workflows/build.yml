@@ -201,6 +201,8 @@ jobs:
               # animação de abertura. O Flutter reaproveita a meta pelo id.
               if 'id="splash"' not in html:
                   head = open('.github/web/head.html').read()
+                  for name in ('biometric.js', 'app_link.js'):
+                      head += '<script>\n' + open('.github/web/' + name).read() + '</script>\n'
                   splash = open('.github/web/splash.html').read()
                   html = html.replace('</head>', head + '</head>', 1)
                   html = html.replace('<body>', '<body>\n' + splash, 1)
@@ -216,7 +218,7 @@ jobs:
           node-version: "22"
 
       - name: Testar as funções do servidor
-        run: node --experimental-strip-types --test supabase/functions/*/*.test.ts
+        run: node --experimental-strip-types --test supabase/functions/*/*.test.ts .github/web/*.test.mjs
 
       - name: Testar Flutter
         run: flutter test
@@ -245,16 +247,21 @@ jobs:
                   '    tag: data.tag || "financas-alert",\n'
                   '    renotify: true,\n'
                   '    vibrate: [200, 100, 200],\n'
+                  '    data: { open: data.open || "" },\n'
                   '  };\n'
                   '  event.waitUntil(self.registration.showNotification(title, opts));\n'
                   '});\n'
                   '\n'
                   'self.addEventListener("notificationclick", function(event) {\n'
                   '  event.notification.close();\n'
+                  '  var tab = (event.notification.data && event.notification.data.open) || "";\n'
                   '  event.waitUntil(\n'
                   '    clients.matchAll({ type: "window", includeUncontrolled: true }).then(function(cs) {\n'
-                  '      for (var c of cs) { if (c.url.includes("/financas-flutter/") && "focus" in c) return c.focus(); }\n'
-                  '      if (clients.openWindow) return clients.openWindow("/financas-flutter/");\n'
+                  '      for (var c of cs) { if (c.url.includes("/financas-flutter/") && "focus" in c) {\n'
+                  '        if (tab) c.postMessage({ open: tab });\n'
+                  '        return c.focus();\n'
+                  '      } }\n'
+                  '      if (clients.openWindow) return clients.openWindow("/financas-flutter/" + (tab ? "?open=" + encodeURIComponent(tab) : ""));\n'
                   '    })\n'
                   '  );\n'
                   '});\n'

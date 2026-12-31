@@ -10,6 +10,7 @@ import '../utils/amount_input.dart';
 import '../widgets/tx_search.dart';
 import '../widgets/widgets.dart';
 import '../widgets/category_picker.dart';
+import '../widgets/share_sheet.dart';
 import 'tx_form_sheet.dart';
 import 'tx_action_sheet.dart';
 
@@ -531,6 +532,11 @@ class InstallmentsScreenState extends State<InstallmentsScreen> {
                             Expanded(child: Text(inst.description,
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
                             Text(inst.categoryName ?? '', style: TextStyle(fontSize: 11, color: kMuted)),
+                            IconButton(
+                              tooltip: 'Compartilhar com amigo', visualDensity: VisualDensity.compact,
+                              icon: Icon(Icons.group_outlined, size: 20, color: kMuted),
+                              onPressed: () => shareWithFriend(context,
+                                kind: 'installment', ref: inst.id, title: inst.description)),
                           ]),
                           const SizedBox(height: 4),
                           Text('${fmtCurrency(inst.totalAmount)} • ${inst.totalParcelas}x de ${fmtCurrency(inst.installmentAmount)}',

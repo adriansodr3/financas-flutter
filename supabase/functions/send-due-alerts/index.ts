@@ -54,6 +54,28 @@ Deno.serve(async (req) => {
     return Response.json({ ok: status >= 200 && status < 300, test: true, pushStatus: status })
   }
 
+  // Avisos de amigos (pedido, mensagem, item compartilhado), montados pelo banco.
+  if (new URL(req.url).searchParams.has('notify')) {
+    const note = await req.json().catch(() => null)
+    if (typeof note?.user_id !== 'string' || typeof note?.title !== 'string') {
+      return Response.json({ ok: false, error: 'invalid_notification' }, { status: 400 })
+    }
+    const { data: targets, error } = await supabase
+      .from('push_subscriptions').select('endpoint, p256dh, auth').eq('user_id', note.user_id)
+    if (error) return Response.json({ ok: false, error: 'subscriptions_unavailable' }, { status: 500 })
+    const payload = JSON.stringify({ title: note.title, body: note.body, tag: note.tag, open: note.open })
+    const results = await Promise.all((targets ?? []).map(async (target) => {
+      const status = await sendPush(target, payload, vapid).catch(() => 0)
+      if (status === 404 || status === 410) {
+        await supabase.from('push_subscriptions').delete().eq('endpoint', target.endpoint)
+      } else if (status < 200 || status >= 300) {
+        console.error('Push rejected', status, new URL(target.endpoint).host)
+      }
+      return status
+    }))
+    return Response.json({ ok: true, sent: results.filter((s) => s >= 200 && s < 300).length })
+  }
+
   const today = new Date()
 
   const { data: expenses, error: expErr } = await supabase
