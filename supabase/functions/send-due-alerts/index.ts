@@ -40,6 +40,20 @@ Deno.serve(async (req) => {
     return Response.json({ ok: true, check: true, vapidPublicKey: vapid.publicKey })
   }
 
+  // Teste manual: ?test=<id da inscrição> envia um aviso só para aquele aparelho.
+  const testId = new URL(req.url).searchParams.get('test')
+  if (testId) {
+    const { data: target } = await supabase
+      .from('push_subscriptions').select('endpoint, p256dh, auth').eq('id', testId).maybeSingle()
+    if (!target) return Response.json({ ok: false, error: 'subscription_not_found' }, { status: 404 })
+    const status = await sendPush(target, JSON.stringify({
+      title: 'Lembrete financeiro',
+      body: 'Teste: os avisos de vencimento estão funcionando.',
+      tag: 'due-test',
+    }), vapid)
+    return Response.json({ ok: status >= 200 && status < 300, test: true, pushStatus: status })
+  }
+
   const today = new Date()
 
   const { data: expenses, error: expErr } = await supabase
