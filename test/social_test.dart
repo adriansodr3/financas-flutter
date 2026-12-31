@@ -43,7 +43,7 @@ void main() {
     expect(ChatCrypto.conversationKey(ana, base64Encode(List.filled(32, 0)), 'f'), throwsA(anything));
   });
 
-  // Chaves da RFC 7748 (6.1); chave e texto cifrado gerados à parte, com o Node.
+  // Chave da conversa e texto cifrado calculados à parte, com o Node.
   test('confere com outra implementação', () async {
     final alice = ChatKeyPair('hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=',
         hex('77076d0a7318a57d3c16c17251b26645df4c2f92ebc0992ac177fba51db92c2a'));

@@ -354,6 +354,14 @@ jobs:
               print('helpers JS de push injetados no index.html')
           PYEOF
 
+      - name: Guardar a compilação para conferência
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_target == 'web-check' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web
+          retention-days: 1
+
       - name: Deploy para GitHub Pages
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.release_target != 'web-check' }}
         uses: peaceiris/actions-gh-pages@v3
