@@ -452,13 +452,19 @@ class ChatSession extends ChangeNotifier {
     _oldPassword = false;
   }
 
-  /// Senha anterior: abre a chave que a senha atual não abre.
+  /// Abre a chave com a senha que a protege: a atual ou uma anterior.
   Future<void> recover(String password) async {
     final uid = _uid;
     final pair = await ChatCrypto.unwrap(_server!, password);
+    var old = false;
+    try {
+      await _checkPassword(password);
+    } catch (_) {
+      old = true; // anterior, ou não deu para conferir: oferece proteger de novo
+    }
     if (_uid != uid) return;
     _released = pair;
-    _oldPassword = true;
+    _oldPassword = old;
     await load();
   }
 

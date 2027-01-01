@@ -79,7 +79,7 @@ class _KeySheetState extends State<_KeySheet> {
       if (mounted) Navigator.pop(context);
       return;
     } on WrongSecret {
-      _error = _recovering ? 'Essa senha não abre as mensagens. Tente uma anterior.' : 'Senha incorreta.';
+      _error = _recovering ? 'Essa senha não abre as mensagens. Tente outra que você já usou.' : 'Senha incorreta.';
     } catch (e) {
       _error = socialError(e, 'Não foi possível concluir. Tente novamente.');
     }
@@ -106,14 +106,14 @@ class _KeySheetState extends State<_KeySheet> {
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
       Text(_recovering
-          ? 'Elas estão protegidas por uma senha anterior ou só abrem no outro aparelho. Informe a senha antiga, '
+          ? 'Informe a senha de entrar no app. Se ela mudou há pouco, tente a anterior, '
             'ou abra o app no outro aparelho e toque em Proteger na aba Amigos.'
           : 'Confirme a senha de entrar no app. Assim as mensagens também abrem se você trocar de celular.',
         style: TextStyle(fontSize: 13, color: kMuted, height: 1.4)),
       const SizedBox(height: 16),
       TextField(controller: _pass, obscureText: true, enabled: !_busy, autocorrect: false, enableSuggestions: false,
         textInputAction: TextInputAction.done, onSubmitted: (_) => _submit(),
-        decoration: InputDecoration(labelText: _recovering ? 'Senha anterior' : 'Senha de acesso')),
+        decoration: InputDecoration(labelText: _recovering ? 'Senha atual ou anterior' : 'Senha de acesso')),
       if (_error != null) Padding(padding: const EdgeInsets.only(top: 8),
         child: Text(_error!, style: const TextStyle(color: kRed))),
       const SizedBox(height: 16),
