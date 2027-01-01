@@ -40,8 +40,8 @@ class _ChatPhotoState extends State<ChatPhoto> {
   Widget build(BuildContext context) {
     // O tamanho vem na mensagem: a conversa não pula quando a foto carrega.
     final w = max(widget.media.width, 1), h = max(widget.media.height, 1);
-    final ratio = (w / h).clamp(0.5, 2.0);
-    final width = min(widget.maxWidth, 300 * max(ratio, 0.6));
+    final ratio = (w / h).clamp(0.5, 2.0).toDouble();
+    final width = min(widget.maxWidth, 300 * max(ratio, 0.6)).toDouble();
     return SizedBox(width: width, height: width / ratio, child: ClipRRect(
       borderRadius: BorderRadius.circular(11),
       child: FutureBuilder<Uint8List>(future: _bytes, builder: (context, snap) {
