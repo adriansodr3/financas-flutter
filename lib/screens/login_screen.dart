@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/social.dart';
 import '../theme.dart';
 import '../services/db.dart';
 
@@ -73,6 +75,8 @@ class _LoginScreenState extends State<LoginScreen> {
       // Agora definir a senha
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: _passCtrl.text));
+      ChatSession.instance.passwordTyped(_passCtrl.text);
+      unawaited(ChatSession.instance.load());
       await DB.seedDefaultCategories();
     } on AuthException catch (e) {
       if (mounted) setState(() { _error = e.message; _loading = false; });
@@ -135,7 +139,9 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    final session = ChatSession.instance;
     try {
+      session.passwordTyped(pass); // antes: o login já abre a próxima tela
       if (_isRegister) {
         if (pass != _pass2Ctrl.text) {
           setState(() { _error = 'Senhas não coincidem.'; _loading = false; });
@@ -168,6 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
             email: email, password: pass);
       }
     } on AuthException catch (e) {
+      session.passwordRejected();
       String msg = e.message;
       if (msg.contains('Invalid login') || msg.contains('invalid_credentials'))
         msg = 'Email ou senha incorretos.';

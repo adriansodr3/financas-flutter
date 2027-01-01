@@ -48,7 +48,7 @@ class Biometric {
 
   static BiometricException _error(String name) => switch (name) {
         'unsupported' || 'NotSupportedError' => const BiometricException(
-            'Este aparelho ou navegador ainda não permite proteger as conversas com '
+            'Este aparelho ou navegador ainda não permite proteger o app com '
             'Face ID ou biometria. A senha continua valendo.', unsupported: true),
         'NotAllowedError' || 'AbortError' =>
           const BiometricException('O reconhecimento foi cancelado ou não funcionou.'),

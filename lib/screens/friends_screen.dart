@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../models/social.dart';
-import '../services/biometric.dart';
 import '../services/chat_crypto.dart';
 import '../services/social.dart';
 import '../theme.dart';
@@ -25,7 +24,7 @@ class FriendAvatar extends StatelessWidget {
   );
 }
 
-/// Só mostra o conteúdo com as conversas destrancadas neste aparelho.
+/// Espera o carregamento da chave das conversas.
 class FriendsGate extends StatelessWidget {
   final Widget Function(BuildContext) builder;
   const FriendsGate({super.key, required this.builder});
@@ -36,177 +35,144 @@ class FriendsGate extends StatelessWidget {
     builder: (context, _) {
       final session = ChatSession.instance;
       return switch (session.access) {
-        ChatAccess.open => builder(context),
+        ChatAccess.open || ChatAccess.needsKey => builder(context),
         ChatAccess.loading => Center(child: CircularProgressIndicator(color: kPurple)),
         ChatAccess.failed => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
             const EmptyState(icon: Icons.cloud_off_outlined, message: 'Não foi possível carregar suas conversas.'),
             const SizedBox(height: 12),
             TextButton(onPressed: session.load, child: const Text('Tentar novamente')),
           ])),
-        _ => _Unlock(key: ValueKey(session.access)),
       };
     },
   );
 }
 
-/// Criar a senha das conversas, digitá-la ou usar o Face ID/digital.
-class _Unlock extends StatefulWidget {
-  const _Unlock({super.key});
+/// Abre as mensagens antigas neste aparelho, ou protege a chave com a senha de
+/// acesso para elas abrirem em outro.
+Future<void> showKeySheet(BuildContext context) => showModalBottomSheet<void>(
+    context: context, isScrollControlled: true, builder: (_) => const _KeySheet());
+
+class _KeySheet extends StatefulWidget {
+  const _KeySheet();
   @override
-  State<_Unlock> createState() => _UnlockState();
+  State<_KeySheet> createState() => _KeySheetState();
 }
 
-class _UnlockState extends State<_Unlock> {
+class _KeySheetState extends State<_KeySheet> {
   final _session = ChatSession.instance;
-  final _pass = TextEditingController(), _confirm = TextEditingController();
-  bool _busy = false, _visible = false;
-  // Reset pedido pelo administrador sem a chave neste aparelho: já começa na senha nova.
-  late bool _reset = _session.access == ChatAccess.password && _session.resetRequested;
-  bool _usePassword = false;
+  final _pass = TextEditingController();
+  late final bool _recovering = _session.access == ChatAccess.needsKey;
+  bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
     _pass.dispose();
-    _confirm.dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action, String fallback) async {
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
     setState(() { _busy = true; _error = null; });
     try {
       await action();
+      if (mounted) Navigator.pop(context);
+      return;
     } on WrongSecret {
-      if (mounted) setState(() => _error = 'Senha incorreta.');
+      _error = _recovering ? 'Essa senha não abre as mensagens. Tente uma anterior.' : 'Senha incorreta.';
     } catch (e) {
-      if (mounted) setState(() => _error = socialError(e, fallback));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      _error = socialError(e, 'Não foi possível concluir. Tente novamente.');
     }
+    if (mounted) setState(() => _busy = false);
   }
 
-  bool get _renewing => _session.access == ChatAccess.renew;
-
-  void _submit(bool creating) {
-    if (_busy) return;
-    if (creating) {
-      if (_pass.text.length < ChatSession.minPassword) {
-        setState(() => _error = 'Use pelo menos ${ChatSession.minPassword} caracteres.');
-        return;
-      }
-      if (_pass.text != _confirm.text) {
-        setState(() => _error = 'As senhas não são iguais.');
-        return;
-      }
-      _run(() => _renewing ? _session.renew(_pass.text) : _session.create(_pass.text, reset: _reset),
-          'Não foi possível criar a senha. Tente novamente.');
-    } else if (_pass.text.isNotEmpty) {
-      _run(() => _session.unlock(_pass.text), 'Não foi possível abrir. Tente novamente.');
-    }
+  void _submit() {
+    if (_pass.text.isEmpty) return;
+    _run(() => _recovering ? _session.recover(_pass.text) : _session.confirmPassword(_pass.text));
   }
 
-  Future<void> _forgot() async {
-    final ok = await confirmSheet(context,
-      title: 'Criar uma nova senha?',
-      body: 'Ninguém consegue recuperar a senha das conversas, nem o administrador. Com uma nova, '
-          'as mensagens antigas não abrem mais para você em nenhum aparelho. Seus amigos continuam lendo as deles.',
-      confirmLabel: 'Criar nova senha');
-    if (ok == true && mounted) {
-      setState(() { _reset = true; _usePassword = true; _error = null; _pass.clear(); _confirm.clear(); });
-    }
+  Future<void> _startOver() async {
+    final ok = await confirmSheet(context, title: 'Começar de novo?',
+      body: 'As mensagens antigas deixam de abrir para você em todos os aparelhos. '
+          'Seus amigos continuam com as deles.', confirmLabel: 'Começar de novo');
+    if (ok == true && mounted) _run(_session.startOver);
   }
-
-  Widget _field(TextEditingController c, String label, bool creating, {bool last = true}) => TextField(
-    controller: c, obscureText: !_visible, enabled: !_busy, autocorrect: false, enableSuggestions: false,
-    textInputAction: last ? TextInputAction.done : TextInputAction.next,
-    onSubmitted: last ? (_) => _submit(creating) : null,
-    decoration: InputDecoration(labelText: label, suffixIcon: IconButton(
-      tooltip: _visible ? 'Ocultar senha' : 'Mostrar senha',
-      icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: kMuted),
-      onPressed: () => setState(() => _visible = !_visible))),
-  );
 
   @override
-  Widget build(BuildContext context) {
-    final asked = _session.resetRequested;
-    final creating = _session.access == ChatAccess.setup || _renewing || _reset;
-    final biometric = _session.access == ChatAccess.biometric && !_usePassword;
-    return Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Column(children: [
-        Container(width: 72, height: 72,
-          decoration: BoxDecoration(color: kPurple.withOpacity(0.15), shape: BoxShape.circle),
-          child: Icon(biometric ? Icons.fingerprint : Icons.lock_outline, color: kPurple, size: 36)),
-        const SizedBox(height: 16),
-        Text(biometric ? 'Conversas protegidas' : creating ? (asked ? 'Crie uma nova senha das conversas' : 'Crie a senha das conversas') : 'Senha das conversas',
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(
-          biometric ? 'Use o Face ID ou a biometria do celular para abrir.'
-              : _renewing
-                  ? 'O administrador pediu a troca da sua senha das conversas. Suas mensagens continuam aqui.'
-              : creating && asked
-                  ? 'O administrador pediu a troca da sua senha das conversas. Sem a senha atual, '
-                    'as mensagens antigas não abrem mais para você.'
-              : creating
-                  ? 'As mensagens são criptografadas de ponta a ponta: só você e seu amigo conseguem ler. '
-                    'Esta senha é separada da de entrar no app.'
-                  : 'Digite a senha para abrir suas conversas neste aparelho.',
-          textAlign: TextAlign.center, style: TextStyle(color: kTextDim, fontSize: 13, height: 1.4)),
-        const SizedBox(height: 20),
-        if (biometric) ...[
-          SizedBox(width: double.infinity, child: ElevatedButton.icon(
-            onPressed: _busy ? null : () => _run(_session.unlockWithBiometric, 'Não foi possível abrir. Use a senha.'),
-            icon: const Icon(Icons.fingerprint),
-            label: const Text('Desbloquear'))),
-          TextButton(onPressed: _busy ? null : () => setState(() { _usePassword = true; _error = null; }),
-            child: const Text('Usar a senha das conversas')),
-        ] else ...[
-          _field(_pass, creating ? 'Senha (mínimo de ${ChatSession.minPassword} caracteres)' : 'Senha', creating, last: !creating),
-          if (creating) ...[
-            const SizedBox(height: 12),
-            _field(_confirm, 'Repita a senha', creating),
-            const SizedBox(height: 12),
-            Text('Guarde bem: não há como recuperar. Quem esquece perde as mensagens antigas.',
-              textAlign: TextAlign.center, style: const TextStyle(color: kOrange, fontSize: 12, height: 1.4)),
-          ],
-          const SizedBox(height: 16),
-          SizedBox(width: double.infinity, child: ElevatedButton(
-            onPressed: _busy ? null : () => _submit(creating),
-            child: Text(_busy ? 'Aguarde…' : creating ? 'Criar senha' : 'Abrir'))),
-          if (!creating) TextButton(onPressed: _busy ? null : _forgot, child: const Text('Esqueci a senha')),
-          if (creating && asked && !_renewing && !_usePassword) TextButton(
-            onPressed: _busy ? null : () => setState(() { _reset = false; _error = null; _pass.clear(); _confirm.clear(); }),
-            child: const Text('Ainda lembro a senha atual')),
-          if (_usePassword) TextButton(
-            onPressed: _busy ? null : () => setState(() { _usePassword = false; _reset = false; _error = null; }),
-            child: const Text('Voltar')),
-        ],
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12),
-          child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: kRed))),
-      ])),
-    ));
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.of(context).viewInsets.bottom),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(_recovering ? 'Abrir mensagens antigas' : 'Proteger mensagens',
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      Text(_recovering
+          ? 'Elas estão protegidas por uma senha anterior ou só abrem no outro aparelho. Informe a senha antiga, '
+            'ou abra o app no outro aparelho e toque em Proteger na aba Amigos.'
+          : 'Confirme a senha de entrar no app. Assim as mensagens também abrem se você trocar de celular.',
+        style: TextStyle(fontSize: 13, color: kMuted, height: 1.4)),
+      const SizedBox(height: 16),
+      TextField(controller: _pass, obscureText: true, enabled: !_busy, autocorrect: false, enableSuggestions: false,
+        textInputAction: TextInputAction.done, onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(labelText: _recovering ? 'Senha anterior' : 'Senha de acesso')),
+      if (_error != null) Padding(padding: const EdgeInsets.only(top: 8),
+        child: Text(_error!, style: const TextStyle(color: kRed))),
+      const SizedBox(height: 16),
+      SizedBox(width: double.infinity, child: ElevatedButton(
+        onPressed: _busy ? null : _submit, child: Text(_busy ? 'Aguarde…' : _recovering ? 'Abrir' : 'Proteger'))),
+      if (_recovering && _session.biometricOn) SizedBox(width: double.infinity, child: TextButton(
+        onPressed: _busy ? null : () => _run(_session.unlockWithBiometric),
+        child: const Text('Usar Face ID ou biometria'))),
+      if (_recovering) SizedBox(width: double.infinity, child: TextButton(
+        onPressed: _busy ? null : _startOver, child: const Text('Não lembro: começar de novo'))),
+    ]),
+  );
 }
 
-/// Liga ou desliga o Face ID/digital. Chamar direto do toque.
+/// Liga ou desliga o Face ID/digital do app. Chamar direto do toque.
 Future<void> toggleBiometric(BuildContext context) async {
   final session = ChatSession.instance;
   try {
     if (session.biometricOn) {
       await session.disableBiometric();
-      if (context.mounted) notice(context, 'Face ID ou biometria desativado neste aparelho.');
+      if (context.mounted) notice(context, 'O app não pede mais Face ID ou biometria neste aparelho.');
     } else {
-      final email = Supabase.instance.client.auth.currentUser?.email ?? 'Conversas';
-      await session.enableBiometric(email);
+      await session.enableBiometric(Supabase.instance.client.auth.currentUser?.email ?? 'Finanças Pessoais');
       if (context.mounted && session.biometricOn) {
-        notice(context, 'Pronto: a aba Amigos agora abre com Face ID ou biometria.');
+        notice(context, 'Pronto: o app agora abre com Face ID ou biometria.');
       }
     }
   } catch (e) {
     if (context.mounted) notice(context, socialError(e, 'Não foi possível ativar agora. Tente novamente.'));
   }
 }
+
+/// Oferta única, depois de entrar.
+Future<void> offerBiometric(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  builder: (ctx) => SafeArea(child: Padding(
+    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 64, height: 64,
+        decoration: BoxDecoration(color: kPurple.withOpacity(0.15), shape: BoxShape.circle),
+        child: Icon(Icons.fingerprint, color: kPurple, size: 34)),
+      const SizedBox(height: 14),
+      const Text('Entrar com Face ID ou biometria?', textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      Text('O app passa a pedir o reconhecimento ao abrir. O celular vai pedir para salvar uma chave de acesso.',
+        textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted, height: 1.4)),
+      const SizedBox(height: 18),
+      SizedBox(width: double.infinity, child: ElevatedButton(
+        onPressed: () {
+          final page = Navigator.of(ctx).context;
+          toggleBiometric(page); // no próprio toque: o iOS exige
+          Navigator.pop(ctx);
+        },
+        child: const Text('Ativar'))),
+      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Agora não')),
+    ]),
+  )),
+);
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -237,22 +203,19 @@ class FriendsScreenState extends State<FriendsScreen> {
   }
 
   void _onSession() {
-    final open = _session.isOpen;
-    if (open && !_wasOpen) _loadFriends();
-    if (!open) { _previews.clear(); _friends = null; }
+    final open = _session.isOpen, ready = _session.isReady;
+    if (!ready) _friends = null;
+    if (open != _wasOpen) _previews.clear(); // o que dá para ler mudou
+    if (ready && (_friends == null || open != _wasOpen)) _loadFriends();
     _wasOpen = open;
   }
 
   // Chegou pedido ou mensagem com a lista na tela.
-  void _onBadge() { if (_session.isOpen && _friends != null) _loadFriends(); }
+  void _onBadge() { if (_session.isReady && _friends != null) _loadFriends(); }
 
   Future<void> load() async {
-    if (_session.isOpen) {
-      _loadFriends();
-      await _session.load(); // senha trocada em outro aparelho ou pelo administrador
-    } else if (_session.access != ChatAccess.biometric) {
-      await _session.load();
-    }
+    if (_session.isReady) _loadFriends();
+    await _session.load(); // a chave pode ter mudado em outro aparelho
   }
 
   Future<void> _loadFriends() async {
@@ -262,7 +225,7 @@ class FriendsScreenState extends State<FriendsScreen> {
         final m = f.last;
         if (m != null && !_previews.containsKey(m.id)) _previews[m.id] = await _session.read(f, m);
       }
-      if (mounted && _session.isOpen) setState(() { _friends = friends; _failed = false; });
+      if (mounted && _session.isReady) setState(() { _friends = friends; _failed = false; });
       Social.refreshBadge();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -318,7 +281,7 @@ class FriendsScreenState extends State<FriendsScreen> {
   Widget _conversation(Friend f) {
     final m = f.last;
     final mine = m != null && m.senderId != f.peerId;
-    final text = m == null ? 'Toque para conversar' : _previews[m.id] ?? 'Mensagem que não pode ser lida';
+    final text = m == null ? 'Toque para conversar' : _previews[m.id] ?? 'Mensagem protegida';
     return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
       onTap: () => _open(f),
       onLongPress: () => _menu(f),
@@ -383,18 +346,20 @@ class FriendsScreenState extends State<FriendsScreen> {
     ));
   }
 
-  Widget _biometricCard() => Card(
-    margin: const EdgeInsets.symmetric(vertical: 3),
-    child: Padding(padding: const EdgeInsets.fromLTRB(14, 12, 8, 12), child: Row(children: [
-      Icon(Icons.fingerprint, color: kPurple, size: 30),
-      const SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Abrir com Face ID ou biometria', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-        Text('O celular vai pedir para salvar uma chave de acesso.', style: TextStyle(fontSize: 12, color: kMuted)),
-      ])),
-      TextButton(onPressed: () => toggleBiometric(context), child: const Text('Ativar')),
-    ])),
-  );
+  Widget _keyCard() {
+    final recovering = _session.access == ChatAccess.needsKey;
+    return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      child: Row(children: [
+        Icon(Icons.lock_outline, color: recovering ? kOrange : kPurple, size: 24),
+        const SizedBox(width: 12),
+        Expanded(child: Text(recovering
+            ? 'As mensagens ainda não abrem neste aparelho.'
+            : 'Suas mensagens só abrem neste aparelho.', style: const TextStyle(fontSize: 13))),
+        TextButton(onPressed: () => showKeySheet(context), child: Text(recovering ? 'Abrir' : 'Proteger')),
+      ]),
+    ));
+  }
 
   Widget _list(BuildContext context) {
     final friends = _friends;
@@ -413,7 +378,7 @@ class FriendsScreenState extends State<FriendsScreen> {
     return RefreshIndicator(onRefresh: _loadFriends, color: kPurple, child: ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
       children: [
-        if (_session.biometricAvailable && !_session.biometricOn) _biometricCard(),
+        if (!_session.isOpen || (!_session.isBackedUp && chats.isNotEmpty)) _keyCard(),
         if (incoming.isNotEmpty) ...[const SectionHeader('Pedidos de amizade'), ...incoming.map(_incoming)],
         if (chats.isNotEmpty) ...[const SectionHeader('Conversas'), ...chats.map(_conversation)],
         if (friends.isEmpty || (chats.isEmpty && archived.isEmpty && incoming.isEmpty && sent.isEmpty))
@@ -438,18 +403,9 @@ class FriendsScreenState extends State<FriendsScreen> {
     listenable: _session,
     builder: (context, _) => Scaffold(
       appBar: AppBar(title: const Text('Amigos', style: TextStyle(fontSize: 16)), elevation: 0,
-        actions: [
-          if (_session.isOpen && _session.biometricOn) PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert, color: kMuted), color: kSurface,
-            onSelected: (v) => v == 'lock' ? _session.lock() : toggleBiometric(context),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'lock', child: Text('Bloquear agora')),
-              PopupMenuItem(value: 'bio', child: Text('Desativar Face ID ou biometria')),
-            ]),
-        ],
         bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(height: 1, color: kBorder))),
       body: FriendsGate(builder: _list),
-      floatingActionButton: !_session.isOpen ? null : FloatingActionButton(
+      floatingActionButton: !_session.isReady ? null : FloatingActionButton(
         backgroundColor: kPurple, onPressed: _add, tooltip: 'Adicionar amigo',
         child: const Icon(Icons.person_add_alt_1)),
     ),

@@ -118,199 +118,166 @@ class Social {
   }
 }
 
-/// [renew]: o administrador pediu a troca da senha e a chave ainda abre aqui;
-/// a nova senha protege a mesma chave e o histórico continua legível.
-enum ChatAccess { loading, failed, setup, password, biometric, renew, open }
+/// [needsKey]: a chave que abre as mensagens está em outro aparelho ou
+/// protegida por uma senha anterior; o resto da aba funciona.
+enum ChatAccess { loading, failed, needsKey, open }
 
-/// Chave das conversas neste aparelho: criada com uma senha própria e, se a
-/// pessoa quiser, trancada pelo Face ID ou pela digital.
+/// Chave das conversas e trava do app neste aparelho.
+///
+/// A chave é criada sozinha. No servidor ela fica cifrada com a senha de
+/// acesso, lida só na hora em que a pessoa a digita, e por isso abre em outro
+/// aparelho após o login. Com o Face ID ou a digital ligado, o app inteiro
+/// trava e a chave só existe aqui cifrada com o segredo que o aparelho libera.
 class ChatSession extends ChangeNotifier {
   ChatSession._();
   static final instance = ChatSession._();
-  static const minPassword = 8;
 
+  /// Marca a chave que nenhuma senha abre: quem já estava com o app aberto
+  /// não digitou a senha, então ela só existe neste aparelho.
+  static const _deviceOnly = 100000;
+
+  late SharedPreferences prefs; // definido ao iniciar o app
   String? _uid;
   String? serverKeyId;
   WrappedKey? _server;
   ChatKeyPair? _key;
-  ({String id, List<int> salt, String wrapped})? _bio;
+  ChatKeyPair? _released; // liberada pelo Face ID ou por uma senha anterior
+  ({String id, List<int> salt, String wrapped, String publicKey})? _bio;
   ({String id, List<int> salt})? _pendingBio;
+  List<int>? _secret;
+  String? _password; // só em memória, até proteger a chave
   final _conversationKeys = <String, SecretKey>{};
 
   ChatAccess access = ChatAccess.loading;
   bool biometricAvailable = false;
-  bool resetRequested = false;
-  bool _authenticating = false;
+  bool _unlocked = false, _authenticating = false, _oldPassword = false;
+  Future<void>? _loading;
+  bool _loadAgain = false;
 
   bool get isOpen => access == ChatAccess.open;
+  bool get isReady => isOpen || access == ChatAccess.needsKey;
   bool get biometricOn => _bio != null;
+
+  /// A senha de acesso atual abre a chave em outro aparelho.
+  bool get isBackedUp => _server != null && _server!.iterations > _deviceOnly && !_oldPassword;
+
+  String? get _currentUser => Supabase.instance.client.auth.currentUser?.id;
+  String get _keyPref => 'chat_key_$_uid';
+  String get _bioPref => 'chat_bio_$_uid';
 
   void _set(ChatAccess value) {
     access = value;
     notifyListeners();
   }
 
-  void _setOpen() => _set(resetRequested ? ChatAccess.renew : ChatAccess.open);
-
-  void _sync() {
-    final uid = DB.uid;
-    if (_uid != uid) _reset(uid);
-  }
-
   void _reset(String? uid) {
     _uid = uid;
     serverKeyId = null;
     _server = null;
-    _key = null;
-    _bio = null;
+    _closeKey();
     _pendingBio = null;
-    resetRequested = false;
-    _conversationKeys.clear();
+    _oldPassword = false;
+    _unlocked = _password != null;
+    _bio = null;
     access = ChatAccess.loading;
-  }
-
-  Future<void> load() async {
-    try {
-      _sync();
-      final uid = _uid!;
-      if (!biometricAvailable) biometricAvailable = await Biometric.available();
-      final row = await Supabase.instance.client.rpc('social_my_key');
-      final resetAt = await _resetAskedAt();
-      if (_uid != uid) return;
-      if (row == null) {
-        _key = null;
-        return _set(ChatAccess.setup);
-      }
-      final m = row as Map;
-      serverKeyId = m['id'] as String;
-      _server = WrappedKey(publicKey: m['public_key'] as String, wrapped: m['wrapped_key'] as String,
-          salt: m['salt'] as String, iterations: (m['iterations'] as num).toInt());
-      // Vale até a pessoa criar uma senha depois do pedido.
-      resetRequested = resetAt != null && resetAt.isAfter(DateTime.parse(m['created_at'] as String));
-      if (_key != null && _key!.publicKey == _server!.publicKey) return _setOpen();
-      _key = null;
-      _conversationKeys.clear();
-
-      final prefs = await SharedPreferences.getInstance();
-      final bio = _stored(prefs, _bioPref);
-      _bio = bio == null ? null
-          : (id: bio['id'] as String, salt: base64Decode(bio['salt'] as String), wrapped: bio['wrapped'] as String);
-      if (_bio != null) return _set(ChatAccess.biometric);
-      final local = _stored(prefs, _keyPref);
-      if (local != null) {
-        _key = ChatKeyPair(_server!.publicKey, base64Decode(local['private'] as String));
-        return _setOpen();
-      }
-      _set(ChatAccess.password);
-    } catch (_) {
-      if (access == ChatAccess.loading || access == ChatAccess.failed) _set(ChatAccess.failed);
+    final bio = uid == null ? null : _read(_bioPref);
+    if (bio != null) {
+      try {
+        _bio = (id: bio['id'] as String, salt: base64Decode(bio['salt'] as String),
+            wrapped: bio['wrapped'] as String, publicKey: bio['public'] as String);
+      } catch (_) {} // dado inválido: vale como trava desligada
     }
   }
 
-  /// Quando o administrador pediu a troca da senha. Fica no cadastro de acesso,
-  /// que a pessoa não altera; os dados da sessão local podem estar velhos.
-  Future<DateTime?> _resetAskedAt() async {
-    try {
-      final token = Supabase.instance.client.auth.currentSession?.accessToken;
-      final response = await http.get(Uri.parse('$supabaseUrl/auth/v1/user'),
-          headers: {'apikey': supabaseKey, 'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 8));
-      final metadata = (jsonDecode(response.body) as Map)['app_metadata'];
-      return metadata is Map ? DateTime.tryParse('${metadata['chat_reset_at']}') : null;
-    } catch (_) {
-      return null; // sem rede: volta a conferir na próxima abertura da aba
-    }
+  void _closeKey() {
+    _key = null;
+    _released = null;
+    _secret = null;
+    _conversationKeys.clear();
   }
 
-  String get _keyPref => 'chat_key_$_uid';
-  String get _bioPref => 'chat_bio_$_uid';
-
-  /// Dado guardado neste aparelho, se ainda for da chave atual.
-  Map? _stored(SharedPreferences prefs, String name) {
+  Map? _read(String name) {
     try {
       final m = jsonDecode(prefs.getString(name) ?? 'null');
-      return m is Map && m['public'] == _server!.publicKey ? m : null;
+      return m is Map ? m : null;
     } catch (_) {
       return null;
     }
   }
 
-  /// Cria a chave com a senha escolhida. [reset] troca a atual, de quem
-  /// esqueceu a senha: as mensagens antigas deixam de abrir para essa pessoa.
-  Future<void> create(String password, {bool reset = false}) async {
+  // ── Trava do app ────────────────────────────────────────────
+
+  /// Chamado ao desenhar a tela: não avisa os ouvintes.
+  bool isLocked(String uid) {
+    if (_uid != uid) _reset(uid);
+    return _bio != null && !_unlocked;
+  }
+
+  void lock() {
+    if (_bio == null || !_unlocked) return;
+    _unlocked = false;
+    _closeKey();
+    _set(ChatAccess.loading);
+  }
+
+  /// A senha acabou de ser digitada no login, no cadastro ou na troca de
+  /// senha. Destrava o app e, no próximo carregamento, protege a chave.
+  void passwordTyped(String password) {
+    _password = password;
+    _unlocked = true;
+  }
+
+  void passwordRejected() => _password = null;
+
+  /// Confere a senha de acesso sem mexer na sessão atual.
+  Future<void> _checkPassword(String password) async {
+    final headers = {'apikey': supabaseKey, 'Content-Type': 'application/json'};
+    final response = await http.post(Uri.parse('$supabaseUrl/auth/v1/token?grant_type=password'),
+        headers: headers,
+        body: jsonEncode({'email': Supabase.instance.client.auth.currentUser?.email, 'password': password}),
+      ).timeout(const Duration(seconds: 15));
+    if (response.statusCode == 400) throw const WrongSecret();
+    if (response.statusCode != 200) throw Exception('Senha não conferida');
+    // A conferência abre uma sessão à parte; encerra só ela.
+    final token = (jsonDecode(response.body) as Map)['access_token'];
+    unawaited(http.post(Uri.parse('$supabaseUrl/auth/v1/logout?scope=local'),
+        headers: {...headers, 'Authorization': 'Bearer $token'}).then((_) {}, onError: (_) {}));
+  }
+
+  /// Destrava com a senha de acesso; também serve para proteger a chave.
+  Future<void> confirmPassword(String password) async {
     final uid = _uid;
-    final pair = await ChatCrypto.newKeyPair();
-    final wrapped = await _register(pair, password, reset ? serverKeyId : null);
+    await _checkPassword(password);
     if (_uid != uid) return;
-    _server = wrapped;
-    _bio = null;
-    _pendingBio = null;
-    _conversationKeys.clear();
-    await _open(pair);
+    passwordTyped(password);
+    _oldPassword = false;
+    notifyListeners();
+    await load();
   }
 
-  /// Nova senha para a mesma chave: nada do histórico se perde.
-  Future<void> renew(String password) async {
-    final pair = _key, uid = _uid;
-    if (pair == null) return;
-    final wrapped = await _register(pair, password, serverKeyId);
-    if (_uid != uid) return;
-    _server = wrapped;
-    await _open(pair);
-  }
-
-  Future<WrappedKey> _register(ChatKeyPair pair, String password, String? replaces) async {
-    final uid = _uid;
-    final wrapped = await ChatCrypto.wrap(pair, password);
-    final id = await Supabase.instance.client.rpc('social_set_key', params: {
-      'p_public': wrapped.publicKey, 'p_wrapped': wrapped.wrapped, 'p_salt': wrapped.salt,
-      'p_iterations': wrapped.iterations, 'p_replace': replaces,
-    });
-    if (_uid == uid) {
-      serverKeyId = id as String;
-      resetRequested = false;
-    }
-    return wrapped;
-  }
-
-  Future<void> unlock(String password) async {
-    final uid = _uid;
-    final pair = await ChatCrypto.unwrap(_server!, password);
-    if (_uid == uid) await _open(pair);
-  }
-
-  Future<void> _open(ChatKeyPair pair) async {
-    _key = pair;
-    final prefs = await SharedPreferences.getInstance();
-    // Com biometria, a chave nunca fica aberta no aparelho.
-    if (_bio == null) {
-      await prefs.remove(_bioPref);
-      await prefs.setString(_keyPref,
-          jsonEncode({'public': pair.publicKey, 'private': base64Encode(pair.privateKey)}));
-    }
-    _setOpen();
-  }
-
-  /// Precisa partir direto de um toque: o iOS recusa se houver espera antes.
+  /// Precisa partir de um toque: o iOS costuma recusar se houver espera antes.
   Future<void> unlockWithBiometric() async {
-    final bio = _bio, server = _server, uid = _uid;
-    if (bio == null || server == null || _authenticating) return;
-    _authenticating = true;
+    final bio = _bio, uid = _uid;
+    if (bio == null) return;
+    final List<int> secret;
+    final ChatKeyPair pair;
     try {
-      final secret = await Biometric.unlock(bio.id, bio.salt);
-      final pair = await ChatCrypto.unwrapWithSecret(bio.wrapped, secret, server.publicKey);
-      if (_uid != uid) return;
-      _key = pair;
-      _setOpen();
+      secret = await Biometric.unlock(bio.id, bio.salt);
+      pair = await ChatCrypto.unwrapWithSecret(bio.wrapped, secret, bio.publicKey);
     } on WrongSecret {
       throw const BiometricException('Não foi possível abrir com a biometria. Use a senha.');
-    } finally {
-      _authenticating = false;
     }
+    if (_uid != uid) return;
+    _secret = secret;
+    _released = pair;
+    _unlocked = true;
+    notifyListeners();
+    unawaited(load());
   }
 
   Future<void> enableBiometric(String accountName) async {
-    final pair = _key, uid = _uid;
-    if (pair == null || _authenticating) return;
+    final uid = _uid;
+    if (uid == null || _authenticating) return;
     _authenticating = true;
     try {
       List<int>? secret;
@@ -330,45 +297,199 @@ class ChatSession extends ChangeNotifier {
           throw const BiometricException('Falta uma etapa: toque em ativar de novo para confirmar.');
         }
       }
-      final wrapped = await ChatCrypto.wrapWithSecret(pair, secret);
+      // Sem a chave das conversas aqui, uma descartável serve só para a trava.
+      await _saveBio(pending.id, pending.salt, secret, _key ?? await ChatCrypto.newKeyPair());
       if (_uid != uid) return;
-      final prefs = await SharedPreferences.getInstance();
-      final saved = await prefs.setString(_bioPref, jsonEncode({
-        'public': pair.publicKey, 'id': pending.id,
-        'salt': base64Encode(pending.salt), 'wrapped': wrapped,
-      }));
-      if (!saved) throw const BiometricException('Não foi possível salvar neste aparelho.');
-      await prefs.remove(_keyPref);
-      _bio = (id: pending.id, salt: pending.salt, wrapped: wrapped);
+      _secret = secret;
       _pendingBio = null;
+      _unlocked = true;
       notifyListeners();
     } finally {
       _authenticating = false;
     }
   }
 
+  Future<void> _saveBio(String id, List<int> salt, List<int> secret, ChatKeyPair pair) async {
+    final wrapped = await ChatCrypto.wrapWithSecret(pair, secret);
+    final saved = await prefs.setString(_bioPref, jsonEncode({
+      'public': pair.publicKey, 'id': id, 'salt': base64Encode(salt), 'wrapped': wrapped,
+    }));
+    if (!saved) throw const BiometricException('Não foi possível salvar neste aparelho.');
+    await prefs.remove(_keyPref); // a chave aberta deixa de existir aqui
+    _bio = (id: id, salt: salt, wrapped: wrapped, publicKey: pair.publicKey);
+  }
+
   Future<void> disableBiometric() async {
     final pair = _key;
-    if (pair == null) return;
+    if (_bio == null || !_unlocked) return;
+    if (pair != null) await _savePlain(pair);
+    await prefs.remove(_bioPref);
     _bio = null;
-    await _open(pair);
+    _secret = null;
+    notifyListeners();
   }
 
-  /// Volta a pedir o Face ID ou a digital.
-  void lock() {
-    if (_bio == null || _key == null) return;
-    _key = null;
-    _conversationKeys.clear();
-    _set(ChatAccess.biometric);
-  }
+  // ── Chave das conversas ─────────────────────────────────────
 
-  /// Ao sair da conta, nada das conversas fica neste aparelho.
-  Future<void> forget() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (_uid != null) {
-      await prefs.remove(_keyPref);
-      await prefs.remove(_bioPref);
+  /// Um carregamento por vez: dois ao mesmo tempo criariam duas chaves.
+  Future<void> load() {
+    final running = _loading;
+    if (running != null) {
+      _loadAgain = true;
+      return running;
     }
+    return _loading = () async {
+      try {
+        do {
+          _loadAgain = false;
+          await _load();
+        } while (_loadAgain);
+      } finally {
+        _loading = null;
+      }
+    }();
+  }
+
+  Future<void> _load() async {
+    try {
+      final uid = _currentUser;
+      if (uid == null) return;
+      if (_uid != uid) _reset(uid);
+      if (!biometricAvailable) {
+        biometricAvailable = await Biometric.available();
+        if (biometricAvailable) notifyListeners();
+      }
+      if (isLocked(uid)) return;
+      final row = await Supabase.instance.client.rpc('social_my_key');
+      if (_uid != uid || isLocked(uid)) return;
+
+      final password = _password;
+      if (row == null) {
+        final pair = await ChatCrypto.newKeyPair();
+        await _keep(pair); // antes do servidor: se algo falhar, ela não se perde
+        await _register(pair, password);
+      } else {
+        final m = row as Map;
+        serverKeyId = m['id'] as String;
+        _server = WrappedKey(publicKey: m['public_key'] as String, wrapped: m['wrapped_key'] as String,
+            salt: m['salt'] as String, iterations: (m['iterations'] as num).toInt());
+        var pair = _localKey();
+        if (pair == null && password != null) {
+          try {
+            pair = await ChatCrypto.unwrap(_server!, password);
+          } on WrongSecret {
+            // Protegida por uma senha anterior ou só no outro aparelho.
+          }
+        }
+        if (_uid != uid || isLocked(uid)) return;
+        if (pair == null) {
+          _key = null;
+          _password = null;
+          return _set(ChatAccess.needsKey);
+        }
+        await _keep(pair);
+        if (password != null && !await _opens(password)) await _register(pair, password);
+      }
+      if (_uid != uid || isLocked(uid)) return;
+      _password = null;
+      _set(ChatAccess.open);
+    } catch (_) {
+      // Com a chave em mãos, uma falha de rede não fecha as conversas.
+      if (!isOpen) _set(ChatAccess.failed);
+    }
+  }
+
+  ChatKeyPair? _localKey() {
+    final public = _server!.publicKey;
+    for (final pair in [_key, _released]) {
+      if (pair?.publicKey == public) return pair;
+    }
+    final plain = _read(_keyPref);
+    return plain != null && plain['public'] == public
+        ? ChatKeyPair(public, base64Decode(plain['private'] as String)) : null;
+  }
+
+  Future<bool> _opens(String password) async {
+    if (!isBackedUp) return false;
+    try {
+      await ChatCrypto.unwrap(_server!, password);
+      return true;
+    } on WrongSecret {
+      return false;
+    }
+  }
+
+  Future<void> _savePlain(ChatKeyPair pair) => prefs.setString(_keyPref,
+      jsonEncode({'public': pair.publicKey, 'private': base64Encode(pair.privateKey)}));
+
+  /// Guarda a chave neste aparelho, cifrada se a trava estiver ligada.
+  Future<void> _keep(ChatKeyPair pair) async {
+    if (_key?.publicKey != pair.publicKey) _conversationKeys.clear();
+    _key = pair;
+    _released = null;
+    final bio = _bio, secret = _secret;
+    if (bio == null) {
+      await _savePlain(pair);
+    } else if (secret != null && bio.publicKey != pair.publicKey) {
+      await _saveBio(bio.id, bio.salt, secret, pair);
+    }
+  }
+
+  /// Publica a chave. A mesma chave com outra senha mantém todo o histórico.
+  Future<void> _register(ChatKeyPair pair, String? password) async {
+    final wrapped = password != null
+        ? await ChatCrypto.wrap(pair, password)
+        // Senha aleatória e descartada: no servidor, ninguém abre.
+        : await ChatCrypto.wrap(pair, base64Encode(ChatCrypto.randomBytes(32)), iterations: _deviceOnly);
+    final uid = _uid;
+    final id = await Supabase.instance.client.rpc('social_set_key', params: {
+      'p_public': wrapped.publicKey, 'p_wrapped': wrapped.wrapped, 'p_salt': wrapped.salt,
+      'p_iterations': wrapped.iterations, 'p_replace': serverKeyId,
+    });
+    if (_uid != uid) return;
+    serverKeyId = id as String;
+    _server = wrapped;
+    _oldPassword = false;
+  }
+
+  /// Senha anterior: abre a chave que a senha atual não abre.
+  Future<void> recover(String password) async {
+    final uid = _uid;
+    final pair = await ChatCrypto.unwrap(_server!, password);
+    if (_uid != uid) return;
+    _released = pair;
+    _oldPassword = true;
+    await load();
+  }
+
+  /// Desiste das mensagens antigas e começa com uma chave nova.
+  Future<void> startOver() async {
+    if (_bio != null && _secret == null) {
+      // Sem o segredo do aparelho, a chave nova se perderia ao travar o app.
+      throw const BiometricException('Toque antes em Usar Face ID ou biometria.');
+    }
+    final pair = await ChatCrypto.newKeyPair();
+    await _keep(pair);
+    await _register(pair, null);
+    _set(ChatAccess.open);
+  }
+
+  /// Ao sair da conta. A chave que só existe aqui fica, para não perder o
+  /// histórico: as mensagens continuam exigindo o login nesta conta.
+  Future<void> forget() async {
+    if (_uid != null) {
+      final onlyHere = !isBackedUp;
+      if (onlyHere && _key != null) {
+        await _savePlain(_key!);
+      } else if (!onlyHere) {
+        await prefs.remove(_keyPref);
+      }
+      if (!onlyHere || _key != null) {
+        await prefs.remove(_bioPref);
+        await prefs.remove('bio_offered_$_uid');
+      }
+    }
+    _password = null;
     _reset(null);
     socialBadge.value = 0;
     notifyListeners();
@@ -422,7 +543,6 @@ class ChatSession extends ChangeNotifier {
   /// Verdadeiro se o amigo passou a usar uma chave que este aparelho não
   /// conhecia. No primeiro contato, a atual é aceita e lembrada.
   Future<bool> peerKeyChanged(Friend f) async {
-    final prefs = await SharedPreferences.getInstance();
     final known = prefs.getStringList(_knownPref(f));
     if (known == null) {
       if (f.peerKeys.isNotEmpty) await acceptPeerKeys(f);
@@ -432,7 +552,6 @@ class ChatSession extends ChangeNotifier {
   }
 
   Future<void> acceptPeerKeys(Friend f) async {
-    final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_knownPref(f), [for (final k in f.peerKeys) k.publicKey]);
   }
 }

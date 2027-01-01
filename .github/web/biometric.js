@@ -1,4 +1,4 @@
-// Face ID ou digital para abrir as conversas. O aparelho cria uma chave de
+// Face ID ou digital para abrir o app e as conversas. O aparelho cria uma chave de
 // acesso e, após reconhecer a pessoa, devolve um segredo (extensão PRF) que
 // abre a chave das conversas guardada só neste aparelho.
 (function () {
@@ -16,6 +16,13 @@
     var first = ext.prf && ext.prf.results && ext.prf.results.first;
     return { enabled: !!(ext.prf && (ext.prf.enabled || first)), value: first ? b64(first) : '' };
   }
+  // O iOS aceita um pedido por vez: o novo encerra o que ficou pendente.
+  var pending = null;
+  function start() {
+    if (pending) pending.abort();
+    pending = new AbortController();
+    return pending.signal;
+  }
   function fail(error) {
     return function (e) { error((e && e.name) || 'Error'); };
   }
@@ -29,10 +36,10 @@
 
   window.bioCreate = function (name, salt, ok, error) {
     if (!window.PublicKeyCredential || !navigator.credentials) return error('unsupported');
-    navigator.credentials.create({ publicKey: {
+    navigator.credentials.create({ signal: start(), publicKey: {
       challenge: random(32),
       rp: { id: location.hostname, name: 'Finanças Pessoais' },
-      user: { id: random(16), name: name, displayName: 'Conversas do Finanças' },
+      user: { id: random(16), name: name, displayName: 'Finanças Pessoais' },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: {
         authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required'
@@ -48,7 +55,7 @@
 
   window.bioUnlock = function (id, salt, ok, error) {
     if (!window.PublicKeyCredential || !navigator.credentials) return error('unsupported');
-    navigator.credentials.get({ publicKey: {
+    navigator.credentials.get({ signal: start(), publicKey: {
       challenge: random(32),
       rpId: location.hostname,
       allowCredentials: [{ type: 'public-key', id: bytes(id), transports: ['internal'] }],

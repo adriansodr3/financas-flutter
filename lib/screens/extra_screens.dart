@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,7 +12,7 @@ import '../services/db.dart';
 import '../services/receipt_picker.dart';
 import '../services/push_service.dart';
 import '../services/social.dart';
-import 'friends_screen.dart' show showNameDialog;
+import 'friends_screen.dart' show showNameDialog, toggleBiometric;
 import '../theme.dart';
 import '../widgets/widgets.dart';
 
@@ -1407,8 +1408,8 @@ class ProfileScreenState extends State<ProfileScreen> {
       ));
     }
     try {
-      await ChatSession.instance.forget();
       await _sb.auth.signOut();
+      await ChatSession.instance.forget();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Não foi possível sair. Tente novamente.'),
@@ -1642,6 +1643,8 @@ class ProfileScreenState extends State<ProfileScreen> {
                   setModalState(() { saving = true; error = null; });
                   try {
                     await _sb.auth.updateUser(UserAttributes(password: ctrl.text));
+                    ChatSession.instance.passwordTyped(ctrl.text);
+                    unawaited(ChatSession.instance.load());
                     if (ctx.mounted) Navigator.pop(ctx);
                     if (mounted) ScaffoldMessenger.of(context)
                         .showSnackBar(const SnackBar(content: Text('Senha alterada!')));
@@ -1730,6 +1733,21 @@ class ProfileScreenState extends State<ProfileScreen> {
           trailing: Icon(Icons.chevron_right, color: kMuted),
           onTap: _changePassword,
         ),
+        ListenableBuilder(listenable: ChatSession.instance, builder: (context, _) {
+          final session = ChatSession.instance;
+          if (!session.biometricAvailable && !session.biometricOn) return const SizedBox.shrink();
+          return Column(children: [
+            Divider(height: 1, color: kBorder),
+            SwitchListTile(
+              secondary: Icon(Icons.fingerprint, color: kPurple),
+              title: const Text('Entrar com Face ID ou biometria'),
+              subtitle: Text('Pede ao abrir o app e após 2 minutos fora dele', style: TextStyle(fontSize: 12, color: kMuted)),
+              activeColor: kPurple,
+              value: session.biometricOn,
+              onChanged: (_) => toggleBiometric(context),
+            ),
+          ]);
+        }),
         Divider(height: 1, color: kBorder),
         ValueListenableBuilder<String>(
           valueListenable: themeNotifier,

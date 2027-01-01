@@ -10,6 +10,7 @@ import 'services/app_link.dart';
 import 'services/page_color.dart';
 import 'services/push_service.dart';
 import 'services/social.dart';
+import 'screens/lock_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/set_password_screen.dart';
 import 'screens/pending_screen.dart';
@@ -71,6 +72,7 @@ Future<void> main() async {
 
   // Carregar tema salvo e aplicar cores globais imediatamente
   final prefs = await SharedPreferences.getInstance();
+  ChatSession.instance.prefs = prefs;
   final savedTheme = prefs.getString(_kThemePrefKey);
   if (savedTheme != null) themeNotifier.value = savedTheme;
   applyThemeColors(themeById(themeNotifier.value));
@@ -93,7 +95,7 @@ class FinancasApp extends StatelessWidget {
         color: cfg.bg,
         theme: buildTheme(cfg),
         builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-          value: overlayStyle(cfg), child: child!),
+          value: overlayStyle(cfg), child: LockGate(child: child!)),
         debugShowCheckedModeBanner: false,
         home: const _AuthGate(),
       );
@@ -311,8 +313,21 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
   Future<void> _askName() async {
     try {
       final name = await Social.myName();
-      if (name.first == null && mounted && await showNameDialog(context)) _profKey.currentState?.refresh();
+      if (name.first == null && mounted && await showNameDialog(context)) {
+        _profKey.currentState?.refresh();
+        await ChatSession.instance.load(); // a chave das conversas espera o nome
+      }
+      await _offerBiometric();
     } catch (_) {} // sem rede: pergunta na próxima abertura
+  }
+
+  Future<void> _offerBiometric() async {
+    final session = ChatSession.instance;
+    await session.load();
+    final offered = 'bio_offered_${DB.uid}';
+    if (!mounted || !session.biometricAvailable || session.biometricOn || session.prefs.getBool(offered) == true) return;
+    await session.prefs.setBool(offered, true);
+    if (mounted) await offerBiometric(context);
   }
 
   /// Avisos de vencimento ficam ligados para quem permite no sistema.
@@ -344,10 +359,6 @@ class _MainShellState extends State<_MainShell> with WidgetsBindingObserver {
   final _profKey    = GlobalKey<ProfileScreenState>();
 
   void _onTabChange(int i) {
-    // O pedido do Face ID ou da digital precisa partir do próprio toque na aba.
-    if (i == _friendsTab && ChatSession.instance.access == ChatAccess.biometric) {
-      ChatSession.instance.unlockWithBiometric().catchError((_) {}); // resta o botão da tela
-    }
     setState(() => _idx = i);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       switch (i) {

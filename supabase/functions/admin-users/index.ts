@@ -104,40 +104,6 @@ serve(async (req) => {
       })
     }
 
-    // ── RESET CHAT PASSWORD ─────────────────────────────────
-    // As conversas são cifradas de ponta a ponta: aqui só se pede uma senha nova.
-    // Ninguém, nem o administrador, passa a ler as mensagens.
-    if (action === "reset-chat-password") {
-      const fail = (error: string, status: number) => new Response(JSON.stringify({ error }), {
-        status, headers: { ...corsHeaders, "Content-Type": "application/json" }
-      })
-      const { data: target, error: targetError } = await adminClient.auth.admin.getUserById(String(userId ?? ""))
-      if (targetError || !target?.user?.email) return fail("Usuário não encontrado", 404)
-      const { count, error: keyError } = await adminClient
-        .from("chat_keys").select("id", { count: "exact", head: true }).eq("user_id", target.user.id)
-      if (keyError) throw keyError
-      if (!count) return fail("Esta pessoa ainda não criou a senha das conversas", 409)
-
-      const { error: markError } = await adminClient.auth.admin.updateUserById(target.user.id, {
-        app_metadata: { chat_reset_at: new Date().toISOString() },
-      })
-      if (markError) throw markError
-      const { error: mailError } = await userClient.auth.signInWithOtp({
-        email: target.user.email,
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: "https://adriansodr3.github.io/financas-flutter/?open=amigos",
-        },
-      })
-      if (mailError) {
-        console.error("Chat reset email not sent", mailError.status, mailError.code)
-        return fail("A troca foi pedida e aparece no app, mas o e-mail não saiu. Tente de novo em um minuto", 502)
-      }
-      return new Response(JSON.stringify({ success: true }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" }
-      })
-    }
-
     // ── DELETE USER ─────────────────────────────────────────
     if (action === "delete") {
       // 1. Revogar TODAS as sessões ativas do usuário em todos os dispositivos

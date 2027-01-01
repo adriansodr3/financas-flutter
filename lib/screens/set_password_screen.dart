@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/social.dart';
 import '../theme.dart';
 import '../main.dart' show finishPasswordSetup;
 
@@ -41,6 +42,7 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
     try {
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: pass));
+      ChatSession.instance.passwordTyped(pass);
       try {
         await finishPasswordSetup();
       } catch (_) {

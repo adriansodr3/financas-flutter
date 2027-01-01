@@ -7,7 +7,7 @@ import '../services/app_link.dart';
 import '../services/social.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
-import 'friends_screen.dart' show FriendAvatar, FriendsGate, confirmClear, notice;
+import 'friends_screen.dart' show FriendAvatar, FriendsGate, confirmClear, notice, showKeySheet;
 import 'shared_screen.dart';
 
 /// Mensagem ainda não confirmada pelo servidor.
@@ -116,7 +116,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _sync() async {
-    if (!_session.isOpen) return;
+    if (!_session.isReady) return;
     if (_syncing) { _syncAgain = true; return; }
     _syncing = true;
     try {
@@ -152,7 +152,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadOlder() async {
-    if (!_hasOlder || _loadingOlder || !_session.isOpen) return;
+    if (!_hasOlder || _loadingOlder || !_session.isReady) return;
     _loadingOlder = true;
     try {
       final list = await Social.messagesBefore(_friend.id, _ordered.first.createdAt);
@@ -189,7 +189,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e) {
       out.failed = true;
       if (isKeyChanged(e)) {
-        // Alguém redefiniu a senha: busca a chave atual e deixa a pessoa decidir.
+        // Alguém passou a usar outra chave: busca a atual e deixa a pessoa decidir.
         await _session.load();
         await _reloadFriend().catchError((_) {});
         if (retry && mounted && _session.isOpen && !_keyChanged) return _deliver(out, retry: false);
@@ -291,7 +291,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               topLeft: const Radius.circular(14), topRight: const Radius.circular(14),
               bottomLeft: Radius.circular(mine ? 14 : 3), bottomRight: Radius.circular(mine ? 3 : 14))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-            Text(text ?? 'Esta mensagem não pode ser lida: foi enviada antes da troca da senha das conversas.',
+            Text(text ?? 'Esta mensagem não abre neste aparelho.',
               style: TextStyle(fontSize: 15, height: 1.3, color: text == null ? color.withOpacity(0.7) : color,
                 fontStyle: text == null ? FontStyle.italic : null)),
             const SizedBox(height: 2),
@@ -350,7 +350,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _keyWarning() => Container(
     width: double.infinity, color: kOrange.withOpacity(0.12), padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('A chave de segurança de ${_friend.title} mudou. Isso acontece quando a pessoa cria uma nova senha. '
+      Text('A chave de segurança de ${_friend.title} mudou. Isso acontece quando ela recomeça as conversas em outro aparelho. '
           'Se tiver dúvida, confirme com ela antes de continuar.',
         style: const TextStyle(fontSize: 12, color: kOrange, height: 1.4)),
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -367,6 +367,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!_friend.isFriend) {
       return Padding(padding: const EdgeInsets.all(16),
         child: Text('Vocês não são mais amigos. Para voltar a conversar, envie um novo pedido.',
+          textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)));
+    }
+    if (!_session.isOpen) {
+      return Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: SizedBox(width: double.infinity,
+        child: ElevatedButton.icon(onPressed: () => showKeySheet(context),
+          icon: const Icon(Icons.lock_open_outlined), label: const Text('Abrir mensagens neste aparelho'))));
+    }
+    if (_friend.peerKey == null) {
+      return Padding(padding: const EdgeInsets.all(16),
+        child: Text('${_friend.title} precisa abrir a versão nova do app para vocês conversarem.',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)));
     }
     return Container(
