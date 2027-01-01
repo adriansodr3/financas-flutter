@@ -35,6 +35,7 @@ test('grava, entrega o áudio e solta o microfone', async () => {
   assert.ok(r.ms >= 0)
   assert.equal(tracks[0].stopped, true)
   assert.equal(await start(w), 'ok') // dá para gravar de novo
+  w.voiceCancel()
 })
 
 test('cancelar solta o microfone e não entrega nada', async () => {
