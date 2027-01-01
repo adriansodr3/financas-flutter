@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 /// Par de chaves de uma pessoa. A privada só sai da memória cifrada, ou para o
@@ -144,6 +145,24 @@ class ChatCrypto {
     } on SecretBoxAuthenticationError {
       throw const UnreadableMessage();
     } on FormatException {
+      throw const UnreadableMessage();
+    }
+  }
+
+  // ── Fotos e áudios ──────────────────────────────────────────
+
+  /// Cada arquivo tem a própria chave, sorteada, que viaja dentro da mensagem.
+  static Future<Uint8List> encryptFile(List<int> bytes, List<int> key, String context) async {
+    final box = await _aes.encrypt(bytes,
+        secretKey: SecretKey(key), nonce: randomBytes(12), aad: utf8.encode(context));
+    return Uint8List.fromList([...box.nonce, ...box.cipherText, ...box.mac.bytes]);
+  }
+
+  static Future<Uint8List> decryptFile(Uint8List sealed, List<int> key, String context) async {
+    if (key.length != 32) throw const UnreadableMessage();
+    try {
+      return Uint8List.fromList(await _decrypt(sealed, SecretKey(key), context));
+    } on SecretBoxAuthenticationError {
       throw const UnreadableMessage();
     }
   }

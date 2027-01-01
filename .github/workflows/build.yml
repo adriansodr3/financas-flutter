@@ -201,7 +201,7 @@ jobs:
               # animação de abertura. O Flutter reaproveita a meta pelo id.
               if 'id="splash"' not in html:
                   head = open('.github/web/head.html').read()
-                  for name in ('biometric.js', 'app_link.js'):
+                  for name in ('biometric.js', 'app_link.js', 'voice.js'):
                       head += '<script>\n' + open('.github/web/' + name).read() + '</script>\n'
                   splash = open('.github/web/splash.html').read()
                   html = html.replace('</head>', head + '</head>', 1)

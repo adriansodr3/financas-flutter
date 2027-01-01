@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/models/social.dart';
 import '../lib/services/chat_crypto.dart';
+import '../lib/services/chat_media.dart';
 
 List<int> hex(String s) => [for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)];
 
@@ -103,5 +105,43 @@ void main() {
     expect(friend('accepted').isConversation, isTrue);
     expect(initials('Adrian Sodré da Silva'), 'AS');
     expect(initials(' '), '?');
+  });
+
+  test('foto e áudio: só abrem com a chave e na mensagem certa', () async {
+    final key = ChatCrypto.randomBytes(32), file = List<int>.generate(5000, (i) => i % 251);
+    final sealed = await ChatCrypto.encryptFile(file, key, 'f|m|media');
+    expect(sealed.length, file.length + 28);
+    expect(await ChatCrypto.decryptFile(sealed, key, 'f|m|media'), file);
+    expect(ChatCrypto.decryptFile(sealed, key, 'f|outra|media'), throwsA(isA<UnreadableMessage>()));
+    expect(ChatCrypto.decryptFile(sealed, ChatCrypto.randomBytes(32), 'f|m|media'), throwsA(isA<UnreadableMessage>()));
+    expect(ChatCrypto.decryptFile(Uint8List(3), key, 'f|m|media'), throwsA(isA<UnreadableMessage>()));
+  });
+
+  test('mensagem de mídia', () {
+    const media = ChatMedia(isImage: false, key: 'abc', mime: 'audio/mp4', ms: 65400);
+    final back = ChatMedia.parse(media.toText())!;
+    expect([back.isImage, back.key, back.ms, back.label], [false, 'abc', 65400, 'Áudio (1:05)']);
+    expect(media.toText(), startsWith('Áudio (atualize'));
+    expect(ChatMedia.parse('Foto de ontem'), isNull);
+    expect(ChatMedia.parse('x\u0001{"t":"script","k":"a"}'), isNull);
+    expect(ChatMedia.parse('x\u0001lixo'), isNull);
+    expect(media.toText().length, lessThan(500));
+  });
+
+  test('formato vem do conteúdo, não do nome', () {
+    Uint8List b(List<int> x) => Uint8List.fromList(x);
+    expect(mediaMime(b([0xFF, 0xD8, 0xFF, 0xE0])), 'image/jpeg');
+    expect(mediaMime(b([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 1])), 'audio/mp4');
+    expect(mediaMime(b([0x1A, 0x45, 0xDF, 0xA3])), 'audio/webm');
+    expect(mediaMime(b(utf8.encode('<svg onload=x>'))), isNull);
+    expect(mediaMime(b([])), isNull);
+  });
+
+  test('confirmação de leitura', () {
+    final m = ChatMessage.fromMap({'id': 'm', 'friendship_id': 'f', 'sender_id': 'a', 'sender_key_id': 'k',
+      'recipient_key_id': 'k', 'nonce': 'n', 'body': 'b', 'created_at': '2027-01-01T22:00:00.5+00:00'});
+    expect(wasRead(m, null), isFalse);
+    expect(wasRead(m, DateTime.parse('2027-01-01T22:00:00+00:00')), isFalse);
+    expect(wasRead(m, DateTime.parse('2027-01-01T22:00:01+00:00')), isTrue);
   });
 }

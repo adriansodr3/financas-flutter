@@ -1,7 +1,9 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../models/social.dart';
 import '../services/chat_crypto.dart';
+import '../services/chat_media.dart';
 import '../services/social.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
@@ -16,12 +18,22 @@ class FriendAvatar extends StatelessWidget {
   const FriendAvatar(this.friend, {super.key, this.size = 44});
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size, height: size, alignment: Alignment.center,
-    decoration: BoxDecoration(color: kPurple.withOpacity(0.15), shape: BoxShape.circle),
-    child: Text(initials(friend.title),
-        style: TextStyle(color: kPurple, fontWeight: FontWeight.w700, fontSize: size * 0.34)),
-  );
+  Widget build(BuildContext context) {
+    final letters = Container(
+      width: size, height: size, alignment: Alignment.center,
+      decoration: BoxDecoration(color: kPurple.withOpacity(0.15), shape: BoxShape.circle),
+      child: Text(initials(friend.title),
+          style: TextStyle(color: kPurple, fontWeight: FontWeight.w700, fontSize: size * 0.34)),
+    );
+    final version = friend.avatarVersion, id = friend.peerId;
+    if (version == null || id == null) return letters;
+    return FutureBuilder<Uint8List>(
+      future: ChatMediaStore.avatar(id, version),
+      builder: (_, snap) => snap.data == null ? letters : ClipOval(child: Image.memory(
+        snap.data!, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true,
+        semanticLabel: 'Foto de ${friend.title}', errorBuilder: (_, __, ___) => letters)),
+    );
+  }
 }
 
 /// Espera o carregamento da chave das conversas.
@@ -223,7 +235,10 @@ class FriendsScreenState extends State<FriendsScreen> {
       final friends = await Social.overview();
       for (final f in friends) {
         final m = f.last;
-        if (m != null && !_previews.containsKey(m.id)) _previews[m.id] = await _session.read(f, m);
+        if (m != null && !_previews.containsKey(m.id)) {
+          final text = await _session.read(f, m);
+          _previews[m.id] = ChatMedia.parse(text)?.label ?? text;
+        }
       }
       if (mounted && _session.isReady) setState(() { _friends = friends; _failed = false; });
       Social.refreshBadge();
@@ -288,9 +303,14 @@ class FriendsScreenState extends State<FriendsScreen> {
       leading: FriendAvatar(f),
       title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-      subtitle: Text('${mine ? 'Você: ' : ''}${text.replaceAll('\n', ' ')}',
-        maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 13, color: f.unread > 0 ? kText : kMuted)),
+      subtitle: Row(children: [
+        if (mine) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(
+          f.hasRead(m) ? Icons.done_all : Icons.check, size: 15, color: f.hasRead(m) ? kPurple : kMuted,
+          semanticLabel: f.hasRead(m) ? 'Lida' : 'Enviada')),
+        Expanded(child: Text('${mine ? 'Você: ' : ''}${text.replaceAll('\n', ' ')}',
+          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: f.unread > 0 ? kText : kMuted))),
+      ]),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         if (m != null) Text(chatListTime(m.sentAt, DateTime.now()),
           style: TextStyle(fontSize: 11, color: f.unread > 0 ? kPurple : kMuted)),

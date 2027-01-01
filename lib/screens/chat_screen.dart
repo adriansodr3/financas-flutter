@@ -1,11 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:uuid/uuid.dart';
 import '../models/social.dart';
 import '../services/app_link.dart';
+import '../services/chat_crypto.dart';
+import '../services/chat_media.dart';
+import '../services/receipt_picker.dart';
 import '../services/social.dart';
+import '../services/voice.dart';
 import '../theme.dart';
+import '../widgets/chat_media.dart';
 import '../widgets/widgets.dart';
 import 'friends_screen.dart' show FriendAvatar, FriendsGate, confirmClear, notice, showKeySheet;
 import 'shared_screen.dart';
@@ -14,8 +23,10 @@ import 'shared_screen.dart';
 class _Outgoing {
   final String id = const Uuid().v4(), text;
   final DateTime at = DateTime.now();
+  final ChatMedia? media;
+  Uint8List? sealed; // arquivo cifrado, ainda por enviar
   bool failed = false;
-  _Outgoing(this.text);
+  _Outgoing(this.text, {this.media, this.sealed});
 }
 
 class ChatScreen extends StatefulWidget {
@@ -32,6 +43,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _scroll = ScrollController();
   late Friend _friend = widget.friend;
 
+  // Gravação: nula, em andamento ou parada à espera do envio.
+  DateTime? _recordingFrom;
+  int? _recordedMs;
+  bool _startingVoice = false, _preparing = false;
+  Timer? _clock;
+
   final _messages = <String, ChatMessage>{};
   final _texts = <String, String?>{};
   final _outbox = <_Outgoing>[];
@@ -40,6 +57,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _keyChanged = false, _syncing = false, _syncAgain = false, _wasOpen = true;
   void Function()? _unlisten;
   Timer? _poll;
+  DateTime? _readAt; // até quando o amigo leu
+  bool _readPending = false; // chegou mensagem com a tela apagada
+  int _ticks = 0;
 
   @override
   void initState() {
@@ -49,12 +69,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 300) _loadOlder();
     });
+    _readAt = _friend.peerReadAt;
+    _input.addListener(_onType);
     _checkKey();
     _sync();
     if (_friend.isFriend) _unlisten = Social.listen(_friend.id, _sync);
     // O aviso imediato pode falhar (rede móvel, tela bloqueada).
-    _poll = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden) _sync();
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_visible) return;
+      if (_ticks++ % 2 == 1) _sync();
+      _checkRead();
     });
   }
 
@@ -63,6 +87,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_onSession);
     _poll?.cancel();
+    _clock?.cancel();
+    Voice.cancel();
+    VoicePlayer.stop();
     _unlisten?.call();
     _input.dispose();
     _scroll.dispose();
@@ -71,13 +98,37 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _sync();
+    if (state != AppLifecycleState.resumed) return;
+    _sync();
+    if (_readPending) _markRead();
+  }
+
+  bool get _visible {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state != AppLifecycleState.hidden && state != AppLifecycleState.paused;
+  }
+
+  bool _typed = false;
+  void _onType() {
+    final typed = _input.text.trim().isNotEmpty;
+    if (typed != _typed) setState(() => _typed = typed); // troca microfone por enviar
+  }
+
+  /// Só pergunta enquanto houver mensagem minha sem leitura.
+  Future<void> _checkRead() async {
+    if (!_friend.isFriend || !_session.isReady ||
+        !_messages.values.any((m) => m.senderId != _friend.peerId && !wasRead(m, _readAt))) return;
+    try {
+      final at = await Social.peerRead(_friend.id);
+      if (mounted && at != null && at != _readAt) setState(() => _readAt = at);
+    } catch (_) {} // volta a perguntar daqui a pouco
   }
 
   void _onSession() {
     final open = _session.isOpen;
     if (!open) {
       _texts.clear(); // bloqueou: o texto sai da memória
+      Voice.pause();
     } else if (!_wasOpen) {
       _decrypt(_messages.values).then((_) { if (mounted) setState(() {}); });
       _sync();
@@ -144,6 +195,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _markRead() async {
+    // Lida é a mensagem que a pessoa teve como ver.
+    _readPending = !_visible || !_session.isOpen;
+    if (_readPending) return;
     closeNotifications('chat-${_friend.id}');
     try {
       await Social.markRead(_friend.id);
@@ -173,7 +227,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final text = _input.text.trim();
     if (text.isEmpty || _friend.peerKey == null || _keyChanged) return;
     _input.clear();
-    final out = _Outgoing(text);
+    _queue(_Outgoing(text));
+  }
+
+  void _queue(_Outgoing out) {
     setState(() => _outbox.add(out));
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _deliver(out);
@@ -182,6 +239,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _deliver(_Outgoing out, {bool retry = true}) async {
     setState(() => out.failed = false);
     try {
+      final sealed = out.sealed;
+      if (sealed != null) {
+        await ChatMediaStore.upload(_friend.id, out.id, sealed);
+        out.sealed = null; // já chegou: repetir o envio só refaz a mensagem
+      }
       final sent = await _session.send(_friend, out.id, out.text);
       _messages[sent.id] = sent;
       _texts[sent.id] = out.text;
@@ -195,10 +257,123 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (retry && mounted && _session.isOpen && !_keyChanged) return _deliver(out, retry: false);
         if (mounted) notice(context, 'As chaves da conversa mudaram. Confira e toque na mensagem para reenviar.');
       } else if (mounted) {
-        notice(context, socialError(e, 'Mensagem não enviada. Toque nela para tentar de novo.'));
+        notice(context, socialError(e, out.sealed != null
+            ? 'Não foi possível enviar o arquivo. Confira a conexão e toque nele para tentar de novo.'
+            : 'Mensagem não enviada. Toque nela para tentar de novo.'));
       }
     }
     if (mounted) setState(() {});
+  }
+
+  // ── Fotos e áudios ──────────────────────────────────────────
+
+  Future<void> _sendFile(Uint8List bytes, {required bool image, required String mime,
+      int ms = 0, int width = 0, int height = 0}) async {
+    if (bytes.length > ChatMediaStore.maxBytes) {
+      notice(context, 'O arquivo passa do limite de 10 MB.');
+      return;
+    }
+    final key = ChatCrypto.randomBytes(32);
+    final media = ChatMedia(isImage: image, key: base64Encode(key), mime: mime, ms: ms, width: width, height: height);
+    final out = _Outgoing(media.toText(), media: media);
+    setState(() => _preparing = true);
+    try {
+      out.sealed = await ChatCrypto.encryptFile(bytes, key, '${_friend.id}|${out.id}|media');
+      ChatMediaStore.put(out.id, bytes);
+      if (mounted) _queue(out);
+    } catch (_) {
+      if (mounted) notice(context, 'Não foi possível preparar o arquivo. Tente de novo.');
+    } finally {
+      if (mounted) setState(() => _preparing = false);
+    }
+  }
+
+  Future<void> _photoMenu() => showModalBottomSheet<void>(context: context, builder: (ctx) {
+    // O seletor abre no próprio toque: o navegador exige.
+    void pick(ImageSource source) {
+      final photo = pickReceiptImage(source, maxSide: 1600);
+      Navigator.pop(ctx);
+      _onPhoto(photo);
+    }
+    return SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const SizedBox(height: 8),
+      ListTile(leading: Icon(Icons.photo_camera_outlined, color: kPurple), title: const Text('Tirar foto'),
+        onTap: () => pick(ImageSource.camera)),
+      ListTile(leading: Icon(Icons.image_outlined, color: kPurple), title: const Text('Escolher da galeria'),
+        onTap: () => pick(ImageSource.gallery)),
+      const SizedBox(height: 8),
+    ]));
+  });
+
+  Future<void> _onPhoto(Future<PickedReceipt?> photo) async {
+    try {
+      final file = await photo;
+      if (file == null || !mounted) return;
+      final codec = await ui.instantiateImageCodec(file.bytes);
+      final image = (await codec.getNextFrame()).image;
+      final width = image.width, height = image.height;
+      image.dispose();
+      if (!mounted || !await showPhoto(context, file.bytes, sendTo: _friend.title) || !mounted) return;
+      await _sendFile(file.bytes, image: true, mime: mediaMime(file.bytes) ?? 'image/jpeg', width: width, height: height);
+    } on ReceiptException catch (e) {
+      if (mounted) notice(context, e.message);
+    } catch (_) {
+      if (mounted) notice(context, 'Não foi possível abrir a foto. Tente de novo.');
+    }
+  }
+
+  Future<void> _startVoice() async {
+    if (_startingVoice || _recordingFrom != null) return;
+    setState(() => _startingVoice = true);
+    VoicePlayer.stop();
+    try {
+      await Voice.start(_onVoiceEnded);
+      if (!mounted) return Voice.cancel();
+      _recordingFrom = DateTime.now();
+      _recordedMs = null;
+      _clock = Timer.periodic(const Duration(milliseconds: 500), (_) => setState(() {}));
+    } on VoiceException catch (e) {
+      if (mounted) notice(context, e.message);
+    } finally {
+      if (mounted) setState(() => _startingVoice = false);
+    }
+  }
+
+  int get _voiceMs => _recordedMs ?? DateTime.now().difference(_recordingFrom!).inMilliseconds;
+
+  /// Parou sozinha (5 minutos, app em segundo plano, ligação): espera a pessoa.
+  void _onVoiceEnded() {
+    if (!mounted || _recordingFrom == null) return;
+    _clock?.cancel();
+    setState(() => _recordedMs = _voiceMs);
+  }
+
+  void _closeVoice() {
+    _clock?.cancel();
+    setState(() { _recordingFrom = null; _recordedMs = null; });
+  }
+
+  void _cancelVoice() {
+    Voice.cancel();
+    _closeVoice();
+  }
+
+  Future<void> _sendVoice() async {
+    try {
+      final clip = await Voice.stop();
+      if (!mounted) return;
+      _closeVoice();
+      final mime = mediaMime(clip.bytes);
+      if (mime == null || mime.startsWith('image/')) {
+        notice(context, 'A gravação não funcionou neste aparelho. Tente de novo.');
+      } else if (clip.ms < 700) {
+        notice(context, 'Gravação muito curta.');
+      } else {
+        await _sendFile(clip.bytes, image: false, mime: mime, ms: clip.ms);
+      }
+    } on VoiceException catch (e) {
+      if (mounted) { _cancelVoice(); notice(context, e.message); }
+    }
   }
 
   Future<void> _failedMenu(_Outgoing out) async {
@@ -269,21 +444,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     child: Text(chatDay(d, DateTime.now()), style: TextStyle(fontSize: 11, color: kTextDim)),
   ));
 
-  Widget _bubble({required bool mine, required String? text, required DateTime at, IconData? status,
-      Color? statusColor, VoidCallback? onTap}) {
+  Widget _bubble({required String id, required bool mine, required String? text, required DateTime at,
+      IconData? status, String? statusLabel, VoidCallback? onTap}) {
     final color = mine ? Colors.white : kText;
+    final media = ChatMedia.parse(text);
+    final width = MediaQuery.of(context).size.width * 0.78;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onTap: onTap,
-        onLongPress: text == null ? null : () {
+        onLongPress: text == null || media != null ? null : () {
           Clipboard.setData(ClipboardData(text: text));
           notice(context, 'Mensagem copiada.');
         },
         child: Container(
-          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+          constraints: BoxConstraints(maxWidth: width),
           margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+          padding: media?.isImage == true ? const EdgeInsets.fromLTRB(4, 4, 4, 6) : const EdgeInsets.fromLTRB(12, 8, 10, 6),
           decoration: BoxDecoration(
             color: mine ? kPurple : kCard,
             border: mine ? null : Border.all(color: kBorder),
@@ -291,7 +468,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               topLeft: const Radius.circular(14), topRight: const Radius.circular(14),
               bottomLeft: Radius.circular(mine ? 14 : 3), bottomRight: Radius.circular(mine ? 3 : 14))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-            Text(text ?? 'Esta mensagem não abre neste aparelho.',
+            if (media != null && media.isImage)
+              ChatPhoto(key: ValueKey(id), friendshipId: _friend.id, messageId: id, media: media, maxWidth: width - 8, color: color)
+            else if (media != null)
+              VoiceBubble(key: ValueKey(id), friendshipId: _friend.id, messageId: id, media: media, color: color)
+            else Text(text ?? 'Esta mensagem não abre neste aparelho.',
               style: TextStyle(fontSize: 15, height: 1.3, color: text == null ? color.withOpacity(0.7) : color,
                 fontStyle: text == null ? FontStyle.italic : null)),
             const SizedBox(height: 2),
@@ -299,7 +480,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Text(chatTime(at), style: TextStyle(fontSize: 10, color: color.withOpacity(0.75))),
               if (status != null) ...[
                 const SizedBox(width: 4),
-                Icon(status, size: 13, color: statusColor ?? color.withOpacity(0.75)),
+                Icon(status, size: status == Icons.done_all ? 15 : 13, semanticLabel: statusLabel,
+                  color: color.withOpacity(status == Icons.done_all ? 1 : 0.75)),
               ],
             ]),
           ]),
@@ -324,12 +506,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     for (final m in _ordered) {
       dayOf(m.sentAt);
       final mine = m.senderId != _friend.peerId;
-      rows.add(_bubble(mine: mine, text: _texts[m.id], at: m.sentAt, status: mine ? Icons.check : null));
+      final read = mine && wasRead(m, _readAt);
+      rows.add(_bubble(id: m.id, mine: mine, text: _texts[m.id], at: m.sentAt,
+        status: !mine ? null : read ? Icons.done_all : Icons.check, statusLabel: read ? 'Lida' : 'Enviada'));
     }
     for (final o in _outbox) {
       dayOf(o.at);
-      rows.add(_bubble(mine: true, text: o.text, at: o.at,
-        status: o.failed ? Icons.error_outline : Icons.schedule,
+      rows.add(_bubble(id: o.id, mine: true, text: o.text, at: o.at,
+        status: o.failed ? Icons.error_outline : Icons.schedule, statusLabel: o.failed ? 'Não enviada' : 'Enviando',
         onTap: o.failed ? () => _failedMenu(o) : null));
     }
     if (rows.isEmpty) {
@@ -381,19 +565,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     return Container(
       decoration: BoxDecoration(color: kSurface, border: Border(top: BorderSide(color: kBorder))),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      padding: const EdgeInsets.fromLTRB(6, 8, 8, 8),
+      child: _recordingFrom != null ? _recorder() : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        IconButton(onPressed: _keyChanged || _preparing ? null : _photoMenu, tooltip: 'Enviar foto',
+          icon: Icon(Icons.photo_camera_outlined, color: _keyChanged ? kMuted : kTextDim)),
         Expanded(child: TextField(
           controller: _input, enabled: !_keyChanged, minLines: 1, maxLines: 5, maxLength: _maxLength,
           textCapitalization: TextCapitalization.sentences, keyboardType: TextInputType.multiline,
           decoration: const InputDecoration(hintText: 'Mensagem', counterText: '', isDense: true,
             contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12)))),
         const SizedBox(width: 4),
-        IconButton(onPressed: _keyChanged ? null : _submit, tooltip: 'Enviar',
-          icon: Icon(Icons.send_rounded, color: _keyChanged ? kMuted : kPurple)),
+        if (_preparing || _startingVoice)
+          SizedBox(width: 48, height: 48, child: Center(child: SizedBox(width: 20, height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2, color: kPurple))))
+        else if (!_typed && _canRecord)
+          IconButton(onPressed: _keyChanged ? null : _startVoice, tooltip: 'Gravar áudio',
+            icon: Icon(Icons.mic_none_rounded, color: _keyChanged ? kMuted : kPurple))
+        else
+          IconButton(onPressed: _keyChanged ? null : _submit, tooltip: 'Enviar',
+            icon: Icon(Icons.send_rounded, color: _keyChanged ? kMuted : kPurple)),
       ]),
     );
   }
+
+  final _canRecord = Voice.canRecord;
+
+  Widget _recorder() => Row(children: [
+    IconButton(onPressed: _cancelVoice, tooltip: 'Descartar áudio',
+      icon: const Icon(Icons.delete_outline, color: kRed)),
+    Icon(_recordedMs == null ? Icons.fiber_manual_record : Icons.mic_none_rounded, color: kRed, size: 16),
+    const SizedBox(width: 8),
+    Text(clockLabel(_voiceMs), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600,
+      fontFeatures: [FontFeature.tabularFigures()])),
+    const SizedBox(width: 10),
+    Expanded(child: Text(_recordedMs == null ? 'Gravando…' : 'Pronto para enviar',
+      overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: kMuted))),
+    IconButton(onPressed: _keyChanged ? null : _sendVoice, tooltip: 'Enviar áudio',
+      icon: Icon(Icons.send_rounded, color: kPurple)),
+  ]);
 
   @override
   Widget build(BuildContext context) => Scaffold(

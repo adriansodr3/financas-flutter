@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:intl/intl.dart';
 
 /// Chave pública de um dos participantes da conversa.
@@ -37,11 +38,14 @@ class Friend {
   final DateTime createdAt;
   final int unread;
   final ChatMessage? last;
+  final String? avatarVersion; // nulo: sem foto
+  final DateTime? peerReadAt;
   final List<PublicChatKey> keys;
   const Friend({
     required this.id, required this.status, required this.incoming, required this.archived,
     required this.peerId, required this.name, required this.email, required this.createdAt,
     required this.unread, required this.last, required this.keys,
+    this.avatarVersion, this.peerReadAt,
   });
 
   factory Friend.fromMap(Map m) => Friend(
@@ -52,7 +56,12 @@ class Friend {
       createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
       unread: (m['unread'] as num?)?.toInt() ?? 0,
       last: m['last'] is Map ? ChatMessage.fromMap(m['last'] as Map) : null,
+      avatarVersion: m['avatar'] as String?,
+      peerReadAt: DateTime.tryParse('${m['peer_read_at']}'),
       keys: [for (final k in (m['keys'] as List?) ?? const []) PublicChatKey.fromMap(k as Map)]);
+
+  /// Mensagem minha que o amigo já abriu.
+  bool hasRead(ChatMessage m) => wasRead(m, peerReadAt);
 
   bool get isFriend => status == 'accepted';
   bool get isConversation => isFriend || (status == 'ended' && last != null);
@@ -67,6 +76,44 @@ class Friend {
     }
     return null;
   }
+}
+
+bool wasRead(ChatMessage m, DateTime? readAt) => readAt != null && !readAt.isBefore(m.sentAt);
+
+/// Foto ou áudio de uma mensagem. Vai no texto cifrado, com a chave do arquivo.
+class ChatMedia {
+  final bool isImage;
+  final String key, mime;
+  final int ms, width, height;
+  const ChatMedia({required this.isImage, required this.key, required this.mime,
+      this.ms = 0, this.width = 0, this.height = 0});
+
+  static const _mark = '\u0001';
+
+  /// Versões antigas do app mostram só a primeira parte.
+  String toText() => '${isImage ? 'Foto' : 'Áudio'} (atualize o app para abrir)$_mark${jsonEncode({
+        't': isImage ? 'image' : 'audio', 'k': key, 'm': mime, 'd': ms, 'w': width, 'h': height})}';
+
+  static ChatMedia? parse(String? text) {
+    final i = text?.indexOf(_mark) ?? -1;
+    if (i < 0) return null;
+    try {
+      final m = jsonDecode(text!.substring(i + 1)) as Map;
+      if (m['t'] != 'image' && m['t'] != 'audio') return null;
+      int n(String k) => ((m[k] as num?) ?? 0).toInt().clamp(0, 1 << 30);
+      return ChatMedia(isImage: m['t'] == 'image', key: m['k'] as String, mime: '${m['m']}',
+          ms: n('d'), width: n('w'), height: n('h'));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String get label => isImage ? 'Foto' : 'Áudio (${clockLabel(ms)})';
+}
+
+String clockLabel(int ms) {
+  final s = (ms / 1000).round();
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
 class SharedItem {

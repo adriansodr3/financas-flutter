@@ -52,7 +52,8 @@ async function purge(req: Request) {
   const { data: allowed } = await admin.rpc('finops_check_cron_secret', { p_secret: secret })
   if (allowed !== true) return fail(401, 'Não autorizado.')
   let removed = 0
-  for (const [bucket, orphans] of [[BUCKET, 'finops_orphan_receipts'], [AVATARS, 'finops_orphan_avatars']]) {
+  for (const [bucket, orphans] of [[BUCKET, 'finops_orphan_receipts'], [AVATARS, 'finops_orphan_avatars'],
+    ['chat-media', 'finops_orphan_chat_media']]) {
     const { data: paths, error } = await admin.rpc(orphans)
     if (error) return fail(500, 'Limpeza indisponível.')
     if (!paths.length) continue

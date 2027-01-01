@@ -9,6 +9,7 @@ import '../main.dart' show supabaseUrl, supabaseKey;
 import '../models/social.dart';
 import 'biometric.dart';
 import 'chat_crypto.dart';
+import 'chat_media.dart';
 import 'db.dart';
 
 /// Pedidos recebidos e mensagens não lidas, para o contador da aba.
@@ -106,6 +107,10 @@ class Social {
         'p_recipient_key': recipientKeyId, 'p_nonce': nonce, 'p_body': body,
       }) as String;
 
+  /// Até quando o amigo leu a conversa.
+  static Future<DateTime?> peerRead(String friendshipId) async => DateTime.tryParse(
+      '${await _sb.rpc('social_peer_read', params: {'p_friendship': friendshipId})}');
+
   /// Avisa quando chega mensagem; o conteúdo vem sempre pela consulta normal.
   static void Function() listen(String friendshipId, void Function() onMessage) {
     final channel = _sb.channel('chat-$friendshipId')
@@ -194,6 +199,7 @@ class ChatSession extends ChangeNotifier {
     _released = null;
     _secret = null;
     _conversationKeys.clear();
+    ChatMediaStore.clear();
   }
 
   Map? _read(String name) {
