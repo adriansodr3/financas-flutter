@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/financas-flutter/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="financaspessoais">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>financaspessoais</title>
+  <link rel="manifest" href="manifest.json">
+  <!-- Sem isto o celular desenha a abertura em miniatura até o Flutter carregar. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta id="flutterweb-theme" name="theme-color" content="#0F1117">
+  <style>
+    :root { --app-bg: #0F1117; --app-accent: #6366F1; --app-text: #E2E8F0; }
+    html, body { background-color: var(--app-bg); }
+    /* O iOS 26+ ignora theme-color e copia para a barra de status a cor do
+       elemento fixo no topo: largura toda e mais de 10px de altura. O recorte
+       em texto declara a cor sem pintar nada por cima do app. */
+    #status-tint {
+      position: fixed; top: 0; left: 0; right: 0; height: 12px; z-index: 2147483647;
+      pointer-events: none; background-color: var(--app-bg);
+      -webkit-background-clip: text; background-clip: text;
+    }
+    #splash {
+      position: fixed; inset: 0; z-index: 9999; background: var(--app-bg); color: var(--app-text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      transition: opacity .38s ease; -webkit-user-select: none; user-select: none;
+    }
+    #splash .tile {
+      position: relative; width: 96px; height: 96px;
+      animation: splash-fade .3s ease-out both;
+      transition: transform .38s cubic-bezier(.4, 0, 1, 1);
+    }
+    #splash .tile::before, #splash .tile::after {
+      content: ""; position: absolute; inset: 0; border-radius: 26px; box-sizing: border-box;
+    }
+    #splash .tile::before { background: var(--app-accent); opacity: .16; }
+    #splash .tile::after {
+      border: 1.5px solid var(--app-accent); opacity: .5;
+      animation: splash-ring 1.9s .7s cubic-bezier(.2, .6, .3, 1) infinite;
+    }
+    #splash svg { position: absolute; inset: 24px; width: 48px; height: 48px; }
+    #splash svg * {
+      fill: none; stroke: var(--app-accent); stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 1 1.2; stroke-dashoffset: 1.1;
+      animation: splash-draw .75s .22s cubic-bezier(.6, 0, .2, 1) forwards;
+    }
+    #splash svg .flap { animation-delay: .5s; animation-duration: .5s; }
+    #splash svg .coin {
+      fill: var(--app-accent); stroke: none; transform-box: fill-box; transform-origin: center;
+      animation: splash-pop .4s .9s cubic-bezier(.34, 1.56, .64, 1) both;
+    }
+    #splash .name {
+      margin-top: 26px; font-size: 21px; font-weight: 700; letter-spacing: -.2px;
+      animation: splash-rise .5s .45s ease-out both;
+    }
+    #splash .bar {
+      position: relative; overflow: hidden; width: 116px; height: 3px; margin-top: 22px;
+      border-radius: 3px; animation: splash-rise .5s .8s ease-out both;
+    }
+    #splash .bar::before, #splash .bar::after {
+      content: ""; position: absolute; inset: 0; border-radius: 3px; background: var(--app-accent);
+    }
+    #splash .bar::before { opacity: .18; }
+    #splash .bar::after { width: 45%; animation: splash-slide 1.15s .8s ease-in-out infinite; }
+    #splash .slow {
+      height: 18px; margin-top: 16px; font-size: 13px; opacity: 0; transition: opacity .3s;
+    }
+    #splash.late .slow { opacity: .7; }
+    #splash.out { opacity: 0; pointer-events: none; }
+    #splash.out .tile { transform: scale(1.18); }
+    @keyframes splash-fade { from { opacity: 0; } }
+    @keyframes splash-pop { from { opacity: 0; transform: scale(.55); } }
+    @keyframes splash-draw { to { stroke-dashoffset: 0; } }
+    @keyframes splash-rise { from { opacity: 0; transform: translateY(10px); } }
+    @keyframes splash-ring { 0% { transform: scale(1); opacity: .5; } 75%, 100% { transform: scale(1.5); opacity: 0; } }
+    @keyframes splash-slide { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+    @media (prefers-reduced-motion: reduce) {
+      #splash *, #splash *::before, #splash *::after { animation: none !important; transition: none !important; }
+      #splash svg * { stroke-dashoffset: 0; }
+      #splash .bar::after { width: 100%; opacity: .5; }
+    }
+  </style>
+  <script>
+    // Barra de status: troca a cor da faixa do topo e faz o iOS ler de novo.
+    // Ele relê quando a faixa muda de tamanho e quando theme-color muda.
+    function tintStatusBar(color) {
+      var tint = document.getElementById("status-tint");
+      var meta = document.getElementById("flutterweb-theme");
+      if (tint) { tint.style.backgroundColor = color; tint.style.height = "13px"; }
+      if (meta) meta.content = color;
+      if (!tint) return; // antes do corpo da página: a faixa já nasce com a cor certa
+      requestAnimationFrame(function() {
+        if (meta) meta.content = color + "fe";
+        requestAnimationFrame(function() {
+          // Se o tema mudou de novo nesse meio tempo, vale a cor mais nova.
+          var latest = document.documentElement.style.getPropertyValue("--app-bg") || color;
+          tint.style.height = "";
+          tint.style.backgroundColor = latest;
+          if (meta) meta.content = latest;
+        });
+      });
+    }
+
+    // Cores do tema na página atrás do app. O iOS usa o fundo no topo da tela.
+    window.setAppColors = function(colors) {
+      var root = document.documentElement, valid = /^#[0-9a-f]{6}$/i;
+      if (!colors || !valid.test(colors.bg || "")) return;
+      var changed = root.style.getPropertyValue("--app-bg") !== colors.bg;
+      ["bg", "accent", "text"].forEach(function(name) {
+        if (valid.test(colors[name] || "")) root.style.setProperty("--app-" + name, colors[name]);
+      });
+      try { localStorage.setItem("app_colors", JSON.stringify(colors)); } catch (e) {}
+      if (!changed) return;
+      tintStatusBar(colors.bg);
+    };
+    try {
+      setAppColors(JSON.parse(localStorage.getItem("app_colors")) || { bg: localStorage.getItem("app_bg") });
+    } catch (e) {}
+
+    // Abertura: sai quando o app avisa que está pronto (mínimo de 1,1 s).
+    window.hideSplash = function() {
+      var splash = document.getElementById("splash");
+      if (!splash || splash.dataset.leaving) return;
+      splash.dataset.leaving = "1";
+      setTimeout(function() {
+        splash.classList.add("out");
+        setTimeout(function() { splash.remove(); }, 420);
+      }, Math.max(0, 1100 - performance.now()));
+    };
+    // Garantia: nunca prender a pessoa na abertura com o app já desenhado.
+    window.addEventListener("flutter-first-frame", function() { setTimeout(hideSplash, 8000); });
+    setTimeout(function() {
+      var splash = document.getElementById("splash");
+      if (splash) splash.classList.add("late");
+    }, 12000);
+  </script>
+<script>
+// Face ID ou digital para abrir o app e as conversas. O aparelho cria uma chave de
+// acesso e, após reconhecer a pessoa, devolve um segredo (extensão PRF) que
+// abre a chave das conversas guardada só neste aparelho.
+(function () {
+  function b64(buf) {
+    var s = '', a = new Uint8Array(buf);
+    for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+    return btoa(s);
+  }
+  function bytes(s) {
+    return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); });
+  }
+  function random(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+  function secret(cred) {
+    var ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+    var first = ext.prf && ext.prf.results && ext.prf.results.first;
+    return { enabled: !!(ext.prf && (ext.prf.enabled || first)), value: first ? b64(first) : '' };
+  }
+  // O iOS aceita um pedido por vez: o novo encerra o que ficou pendente.
+  var pending = null;
+  function start() {
+    if (pending) pending.abort();
+    pending = new AbortController();
+    return pending.signal;
+  }
+  function fail(error) {
+    return function (e) { error((e && e.name) || 'Error'); };
+  }
+
+  window.bioAvailable = function (done) {
+    if (!window.PublicKeyCredential || !navigator.credentials ||
+        !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return done(false);
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+      .then(function (ok) { done(!!ok); }, function () { done(false); });
+  };
+
+  window.bioCreate = function (name, salt, ok, error) {
+    if (!window.PublicKeyCredential || !navigator.credentials) return error('unsupported');
+    navigator.credentials.create({ signal: start(), publicKey: {
+      challenge: random(32),
+      rp: { id: location.hostname, name: 'Finanças Pessoais' },
+      user: { id: random(16), name: name, displayName: 'Finanças Pessoais' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required'
+      },
+      timeout: 60000,
+      extensions: { prf: { eval: { first: bytes(salt) } } }
+    } }).then(function (cred) {
+      var s = secret(cred);
+      if (!s.enabled) return error('unsupported');
+      ok(b64(cred.rawId), s.value); // vazio: o segredo só vem no próximo reconhecimento
+    }).catch(fail(error));
+  };
+
+  window.bioUnlock = function (id, salt, ok, error) {
+    if (!window.PublicKeyCredential || !navigator.credentials) return error('unsupported');
+    navigator.credentials.get({ signal: start(), publicKey: {
+      challenge: random(32),
+      rpId: location.hostname,
+      allowCredentials: [{ type: 'public-key', id: bytes(id), transports: ['internal'] }],
+      userVerification: 'required',
+      timeout: 60000,
+      extensions: { prf: { eval: { first: bytes(salt) } } }
+    } }).then(function (cred) {
+      var s = secret(cred);
+      if (!s.value) return error('unsupported');
+      ok(id, s.value);
+    }).catch(fail(error));
+  };
+})();
+</script>
+<script>
+// Toque em uma notificação: abre a aba indicada, com o app aberto ou fechado.
+(function () {
+  function open(tab) {
+    window.pendingTab = tab;
+    if (window.onOpenTab) window.onOpenTab();
+  }
+  var tab = new URLSearchParams(location.search).get('open');
+  if (tab) {
+    window.pendingTab = tab;
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && typeof e.data.open === 'string') open(e.data.open);
+    });
+  }
+  // Conversa aberta: tira o aviso dela da tela do celular.
+  window.closeNotifications = function (tag) {
+    if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      return reg && reg.getNotifications ? reg.getNotifications({ tag: tag }) : [];
+    }).then(function (list) {
+      (list || []).forEach(function (n) { n.close(); });
+    }).catch(function () {});
+  };
+})();
+</script>
+<script>
+// Gravação e reprodução dos áudios das conversas. Nada é enviado daqui: o app
+// recebe o áudio, cifra e só então envia.
+(function () {
+  var MAX_MS = 5 * 60 * 1000;
+  // MP4 primeiro: toca em iPhone e Android.
+  var TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+  var rec = null, player = null, url = null, listener = null;
+
+  function session(type) { // iPhone: som no alto-falante, mesmo no modo silencioso
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {}
+  }
+  function release(r) {
+    r.stream.getTracks().forEach(function (t) { t.stop(); });
+    clearTimeout(r.timer);
+    session('auto');
+  }
+
+  window.voiceCanRecord = function () {
+    return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  };
+
+  // ended: a gravação parou sozinha (tempo máximo, app em segundo plano, ligação).
+  window.voiceStart = function (ok, error, ended) {
+    if (rec) return error('busy');
+    window.voicePause();
+    var mine = rec = { cancelled: false };
+    session('play-and-record');
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      .then(function (stream) {
+        mine.stream = stream;
+        if (mine.cancelled) return release(mine);
+        var type = TYPES.filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+        var options = { audioBitsPerSecond: 32000 };
+        if (type) options.mimeType = type;
+        var recorder = mine.recorder = new MediaRecorder(stream, options);
+        mine.parts = [];
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) mine.parts.push(e.data); };
+        recorder.onstop = function () {
+          mine.ms = mine.ms || Math.round(performance.now() - mine.start);
+          release(mine);
+          if (mine.done) return mine.done();
+          mine.stopped = true;
+          if (!mine.cancelled) ended();
+        };
+        recorder.start();
+        mine.start = performance.now();
+        mine.timer = setTimeout(function () { if (recorder.state !== 'inactive') recorder.stop(); }, MAX_MS);
+        ok();
+      }).catch(function (e) {
+        if (rec === mine) rec = null;
+        if (mine.stream) release(mine); else session('auto');
+        if (!mine.cancelled) error((e && e.name) || 'Error');
+      });
+  };
+
+  window.voiceStop = function (ok, error) {
+    var mine = rec;
+    if (!mine || !mine.recorder) return error('none');
+    mine.done = function () {
+      rec = null;
+      var type = (mine.recorder.mimeType || '').split(';')[0];
+      new Blob(mine.parts).arrayBuffer().then(function (buf) {
+        ok(new Uint8Array(buf), type, mine.ms);
+      }, function () { error('read'); });
+    };
+    if (mine.stopped) return mine.done();
+    mine.ms = Math.round(performance.now() - mine.start);
+    mine.recorder.stop();
+  };
+
+  window.voiceCancel = function () {
+    var mine = rec;
+    rec = null;
+    if (!mine) return;
+    mine.cancelled = true;
+    if (mine.recorder && mine.recorder.state !== 'inactive') mine.recorder.stop();
+    else if (mine.stream) release(mine);
+  };
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && rec && rec.recorder && rec.recorder.state === 'recording') {
+      rec.ms = Math.round(performance.now() - rec.start);
+      rec.recorder.stop();
+    }
+  });
+
+  // ── Reprodução ─────────────────────────────────────────────
+  var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  function audio() {
+    if (player) return player;
+    player = new Audio();
+    player.addEventListener('timeupdate', function () { tell('playing'); });
+    player.addEventListener('ended', function () { session('auto'); tell('ended'); });
+    player.addEventListener('pause', function () { if (!player.ended) tell('paused'); });
+    player.addEventListener('error', function () { if (url) tell('error'); });
+    return player;
+  }
+  function tell(state) {
+    if (!listener || !url) return;
+    if (state === 'playing' && player.paused) return;
+    listener(state, Math.round((player.currentTime || 0) * 1000));
+  }
+
+  // No próprio toque: o iPhone só libera o som assim, e o áudio ainda vai
+  // ser baixado e decifrado.
+  window.voicePrime = function () {
+    listener = null;
+    var p = audio();
+    p.src = SILENCE;
+    session('playback');
+    var started = p.play();
+    if (started) started.catch(function () {});
+  };
+  window.voicePlay = function (bytes, type, from, on) {
+    var p = audio();
+    listener = null;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(new Blob([bytes], { type: type }));
+    p.src = url;
+    listener = on;
+    if (from > 0) p.addEventListener('loadedmetadata', function () {
+      try { p.currentTime = from / 1000; } catch (e) {}
+    }, { once: true });
+    session('playback');
+    var started = p.play();
+    if (started) started.catch(function (e) { if (!e || e.name !== 'AbortError') on('error', 0); });
+  };
+  window.voicePause = function () {
+    if (player && !player.paused) player.pause();
+  };
+})();
+</script>
+</head>
+<body>
+<div id="status-tint" aria-hidden="true"></div>
+  <div id="splash" role="status" aria-label="Abrindo Finanças Pessoais">
+    <div class="tile">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path pathLength="1" d="M20 7.5V6a2.5 2.5 0 0 0-2.5-2.5h-12A2.5 2.5 0 0 0 3 6v12a2.5 2.5 0 0 0 2.5 2.5h12A2.5 2.5 0 0 0 20 18v-1.5"/>
+        <rect class="flap" pathLength="1" x="12" y="7.5" width="9.5" height="9" rx="2.2"/>
+        <circle class="coin" cx="16" cy="12" r="1.5"/>
+      </svg>
+    </div>
+    <div class="name">Finanças Pessoais</div>
+    <div class="bar"></div>
+    <div class="slow">Está demorando. Confira sua conexão.</div>
+  </div>
+
+  <script src="flutter_bootstrap.js" async></script>
+
+  <script>
+  window.subscribeToPush = function(vapidPublicKey, onSuccess, onError) {
+    function urlB64ToUint8Array(b) {
+      var pad = "=".repeat((4 - b.length % 4) % 4);
+      var raw = atob((b + pad).replace(/-/g, "+").replace(/_/g, "/"));
+      var arr = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+      return arr;
+    }
+    if (!("Notification" in window) || !navigator.serviceWorker) {
+      return onError("nao suportado");
+    }
+    Notification.requestPermission().then(function(perm) {
+      if (perm !== "granted") return onError("permissao negada");
+      navigator.serviceWorker.ready.then(function(reg) {
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlB64ToUint8Array(vapidPublicKey)
+        }).then(function(sub) {
+          var k = sub.getKey("p256dh");
+          var a = sub.getKey("auth");
+          function b64(buf) {
+            return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))
+              .replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+          }
+          onSuccess({ endpoint: sub.endpoint, p256dh: b64(k), auth: b64(a) });
+        }).catch(function(e) { onError(String(e)); });
+      });
+    });
+  };
+  window.getPushSubscriptionEndpoint = function(onDone) {
+    if (!navigator.serviceWorker) return onDone(null);
+    navigator.serviceWorker.ready.then(function(reg) {
+      return reg.pushManager.getSubscription();
+    }).then(function(sub) { onDone(sub ? sub.endpoint : null); })
+      .catch(function() { onDone(null); });
+  };
+  window.autoSubscribeToPush = function(vapidPublicKey, onSuccess, onError) {
+    if (!("Notification" in window) || !("PushManager" in window) || !navigator.serviceWorker) {
+      return onError("nao suportado");
+    }
+    if (Notification.permission === "denied") return onError("permissao negada");
+    if (Notification.permission === "granted") {
+      return window.subscribeToPush(vapidPublicKey, onSuccess, onError);
+    }
+    // O iOS so abre o pedido em resposta a um toque valido (rolagem nao conta).
+    var events = ["touchend", "click"];
+    if (window.cancelPushPrompt) window.cancelPushPrompt();
+    function stop() {
+      events.forEach(function(e) { window.removeEventListener(e, ask, true); });
+      window.cancelPushPrompt = null;
+    }
+    function ask() {
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      stop();
+      window.subscribeToPush(vapidPublicKey, onSuccess, onError);
+    }
+    window.cancelPushPrompt = stop;
+    events.forEach(function(e) { window.addEventListener(e, ask, true); });
+  };
+  window.unsubscribeFromPush = function(onDone) {
+    if (window.cancelPushPrompt) window.cancelPushPrompt();
+    if (!navigator.serviceWorker) return onDone(null);
+    navigator.serviceWorker.ready.then(function(reg) {
+      reg.pushManager.getSubscription().then(function(sub) {
+        if (!sub) return onDone(null);
+        var ep = sub.endpoint;
+        sub.unsubscribe().then(function(ok) { onDone(ok ? ep : null); }).catch(function() { onDone(null); });
+      });
+    });
+  };
+  </script>
+</body>
+</html>
