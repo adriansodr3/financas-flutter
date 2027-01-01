@@ -443,7 +443,9 @@ class DB {
       'p_count': nParcelas,
       'p_start': startDate,
       'p_category': categoryId,
-      if (creditCardId != null) 'p_credit_card': creditCardId,
+      // Sempre enviado, mesmo vazio: há uma versão antiga da função sem ele, e
+      // sem o campo o banco não sabe qual das duas usar (erro 300).
+      'p_credit_card': creditCardId,
     });
   }
 
