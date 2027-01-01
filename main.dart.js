@@ -14164,18 +14164,10 @@ s=1
 break
 case 1:return A.l(q,r)}})
 return A.m($async$aoo,r)},
-anW(a,b,c,d,e,f){var s=0,r=A.n(t.H),q,p
+anW(a,b,c,d,e,f){var s=0,r=A.n(t.H)
 var $async$anW=A.o(function(g,h){if(g===1)return A.k(h,r)
-while(true)switch(s){case 0:q=$.cg()
-p=A.A(t.N,t.z)
-p.k(0,"p_description",c)
-p.k(0,"p_amount",f/d)
-p.k(0,"p_count",d)
-p.k(0,"p_start",e)
-p.k(0,"p_category",a)
-if(b!=null)p.k(0,"p_credit_card",b)
-s=2
-return A.e(q.fA("finops_create_installment",p),$async$anW)
+while(true)switch(s){case 0:s=2
+return A.e($.cg().fA("finops_create_installment",A.a_(["p_description",c,"p_amount",f/d,"p_count",d,"p_start",e,"p_category",a,"p_credit_card",b],t.N,t.z)),$async$anW)
 case 2:return A.l(null,r)}})
 return A.m($async$anW,r)},
 XW(a){var s=0,r=A.n(t.V0),q,p,o,n,m,l,k,j
